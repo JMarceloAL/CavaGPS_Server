@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+
+<meta charset="UTF-8">
+
+<title>Cavalleta Connect — Entrar</title>
+
+<meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+>
+
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+
+<style nonce="__CSP_NONCE__">
+
+:root {
+
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #262b36;
+    --text: #e6e8eb;
+    --muted: #8b93a1;
+    --accent: #4fd1c5;
+    --danger: #ef5b5b;
+    --ok: #4fd18a;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+}
+
+body {
+
+    margin: 0;
+
+    padding: env(safe-area-inset-top, 0px) 20px
+             env(safe-area-inset-bottom, 0px);
+
+    font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        sans-serif;
+
+    background: var(--bg);
+
+    color: var(--text);
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+}
+
+main {
+
+    width: 100%;
+
+    max-width: 400px;
+}
+
+/* ------------------------------------------------------------------
+   MARCA
+   ------------------------------------------------------------------ */
+
+.marca {
+
+    margin: 0 0 6px;
+
+    font-size: 19px;
+
+    font-weight: 600;
+
+    letter-spacing: 0.2px;
+}
+
+.marca span {
+
+    color: var(--accent);
+}
+
+.sub {
+
+    margin: 0 0 22px;
+
+    color: var(--muted);
+
+    font-size: 14px;
+
+    line-height: 1.5;
+}
+
+/* ------------------------------------------------------------------
+   CARTÃO
+   ------------------------------------------------------------------ */
+
+.cartao {
+
+    background: var(--panel);
+
+    border: 1px solid var(--border);
+
+    border-radius: 12px;
+
+    padding: 24px 22px 22px;
+
+    position: relative;
+
+    overflow: hidden;
+}
+
+/* Fio de sinal no topo do cartão: a única peça decorativa da tela,
+   e ela anima uma vez só, quando a página abre. */
+.sinal {
+
+    position: absolute;
+
+    top: 0;
+
+    left: 0;
+
+    height: 2px;
+
+    width: 100%;
+
+    background:
+        linear-gradient(
+            90deg,
+            transparent,
+            var(--accent),
+            transparent
+        );
+
+    transform: translateX(-100%);
+
+    animation: varrer 1.4s ease-out 0.1s 1 forwards;
+}
+
+@keyframes varrer {
+
+    to {
+        transform: translateX(100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .sinal {
+
+        animation: none;
+
+        transform: none;
+
+        opacity: 0.45;
+    }
+}
+
+/* ------------------------------------------------------------------
+   CAMPOS
+   ------------------------------------------------------------------ */
+
+.campo {
+
+    margin-bottom: 16px;
+}
+
+label {
+
+    display: block;
+
+    font-size: 13px;
+
+    color: var(--muted);
+
+    margin-bottom: 6px;
+}
+
+input {
+
+    width: 100%;
+
+    padding: 11px 12px;
+
+    background: #0d0f13;
+
+    border: 1px solid var(--border);
+
+    border-radius: 8px;
+
+    color: var(--text);
+
+    font-size: 15px;
+
+    font-family: inherit;
+}
+
+input:focus-visible,
+button:focus-visible {
+
+    outline: 2px solid var(--accent);
+
+    outline-offset: 2px;
+}
+
+input:disabled,
+button:disabled {
+
+    opacity: 0.55;
+
+    cursor: not-allowed;
+}
+
+.senha-wrap {
+
+    position: relative;
+}
+
+.senha-wrap input {
+
+    padding-right: 76px;
+
+    font-family:
+        ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+
+    letter-spacing: 0.4px;
+}
+
+.ver {
+
+    position: absolute;
+
+    top: 50%;
+
+    right: 6px;
+
+    transform: translateY(-50%);
+
+    background: transparent;
+
+    border: 1px solid var(--border);
+
+    border-radius: 6px;
+
+    color: var(--muted);
+
+    font-size: 12px;
+
+    padding: 5px 9px;
+
+    cursor: pointer;
+}
+
+.ver:hover {
+
+    color: var(--text);
+}
+
+/* ------------------------------------------------------------------
+   BOTÃO
+   ------------------------------------------------------------------ */
+
+button.entrar {
+
+    width: 100%;
+
+    padding: 12px;
+
+    margin-top: 4px;
+
+    background: var(--accent);
+
+    color: #06231f;
+
+    border: 0;
+
+    border-radius: 8px;
+
+    font-size: 15px;
+
+    font-weight: 600;
+
+    font-family: inherit;
+
+    cursor: pointer;
+}
+
+/* ------------------------------------------------------------------
+   AVISOS
+   ------------------------------------------------------------------ */
+
+.aviso {
+
+    margin-top: 14px;
+
+    font-size: 13px;
+
+    line-height: 1.5;
+
+    min-height: 19px;
+}
+
+.aviso.erro {
+
+    color: var(--danger);
+}
+
+.aviso.ok {
+
+    color: var(--ok);
+}
+
+.aviso.neutro {
+
+    color: var(--muted);
+}
+
+.dica {
+
+    margin-top: 8px;
+
+    font-size: 12px;
+
+    color: var(--muted);
+
+    min-height: 16px;
+}
+
+.rodape {
+
+    margin-top: 18px;
+
+    font-size: 12px;
+
+    color: var(--muted);
+
+    line-height: 1.6;
+}
+
+.inseguro {
+
+    margin-bottom: 16px;
+
+    padding: 10px 12px;
+
+    border: 1px solid #5a3a1e;
+
+    background: #24180d;
+
+    border-radius: 8px;
+
+    font-size: 12.5px;
+
+    line-height: 1.5;
+
+    color: #e8c08a;
+}
+
+[hidden] {
+
+    display: none !important;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<main>
+
+    <h1 class="marca">
+        Cavalleta <span>Connect</span>
+    </h1>
+
+    <p class="sub">
+        Entre para abrir o monitor dos rastreadores.
+        A sessão vale só enquanto esta aba estiver aberta.
+    </p>
+
+    <div class="cartao">
+
+        <div class="sinal"></div>
+
+        <div id="avisoInseguro" class="inseguro" hidden>
+            Esta conexão não é HTTPS. Em rede aberta, a senha trafega
+            sem criptografia — use um túnel (Nginx com TLS, Cloudflare
+            ou VPN) antes de expor o servidor à internet.
+        </div>
+
+        <!-- action vazio + preventDefault: o formulário nunca é
+             enviado do jeito tradicional, então a senha jamais vai
+             parar na barra de endereços nem no histórico. -->
+        <form id="form" autocomplete="off" novalidate>
+
+            <div class="campo">
+
+                <label for="usuario">Usuário</label>
+
+                <input
+                    id="usuario"
+                    name="usuario"
+                    type="text"
+                    placeholder="Usuario"
+                    maxlength="64"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                    data-lpignore="true"
+                    required
+                >
+
+            </div>
+
+            <div class="campo">
+
+                <label for="senha">Chave de acesso</label>
+
+                <div class="senha-wrap">
+
+                    <input
+                        id="senha"
+                        name="senha"
+                        type="password"
+                        placeholder="Chave de acesso"
+                        maxlength="512"
+                        autocomplete="off"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
+                        data-lpignore="true"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        id="btnVer"
+                        class="ver"
+                        aria-label="Mostrar a chave de acesso"
+                    >
+                        mostrar
+                    </button>
+
+                </div>
+
+                <div id="dica" class="dica" aria-live="polite"></div>
+
+            </div>
+
+            <button type="submit" id="btnEntrar" class="entrar">
+                Entrar
+            </button>
+
+        </form>
+
+        <div
+            id="aviso"
+            class="aviso neutro"
+            role="status"
+            aria-live="polite"
+        ></div>
+
+        <p class="rodape">
+            Depois de 5 tentativas erradas o acesso fica
+            bloqueado por alguns minutos.
+        </p>
+
+    </div>
+
+</main>
+
+<script nonce="__CSP_NONCE__">
+(function () {
+    "use strict";
+
+    /* ==============================================================
+       ANTI-ENQUADRAMENTO
+       ==============================================================
+       O cabeçalho X-Frame-Options já bloqueia, mas se por algum
+       motivo ele não chegar, a página se recusa a rodar dentro de um
+       iframe — é assim que golpes de clickjacking roubam cliques. */
+
+    if (window.top !== window.self) {
+        document.documentElement.innerHTML = "";
+        window.top.location = window.self.location;
+        return;
+    }
+
+    var CHAVE_SESSAO = "cc_token";
+    var CHAVE_EXPIRA = "cc_expira";
+
+    var $ = function (id) {
+        return document.getElementById(id);
+    };
+
+    var form = $("form");
+    var campoUsuario = $("usuario");
+    var campoSenha = $("senha");
+    var btnEntrar = $("btnEntrar");
+    var btnVer = $("btnVer");
+    var aviso = $("aviso");
+    var dica = $("dica");
+
+    var enviando = false;
+    var contagem = null;
+
+    /* ==============================================================
+       ESTADO LIMPO
+       ==============================================================
+       Chegou na tela de login? Então qualquer resquício de sessão
+       anterior é lixo. Apagamos antes de qualquer outra coisa. */
+
+    try {
+        sessionStorage.removeItem(CHAVE_SESSAO);
+        sessionStorage.removeItem(CHAVE_EXPIRA);
+    } catch (e) {
+        /* navegador com storage desativado: seguimos assim mesmo */
+    }
+
+    if (
+        location.protocol !== "https:" &&
+        location.hostname !== "localhost" &&
+        location.hostname !== "127.0.0.1"
+    ) {
+        $("avisoInseguro").hidden = false;
+    }
+
+    /* ==============================================================
+       MENSAGENS
+       ==============================================================
+       Tudo entra por textContent. Nada de innerHTML com texto vindo
+       do servidor — é assim que se evita XSS refletido. */
+
+    function mostrar(texto, tipo) {
+        aviso.textContent = texto;
+        aviso.className = "aviso " + (tipo || "neutro");
+    }
+
+    function travar(segundos) {
+        if (contagem) {
+            clearInterval(contagem);
+        }
+
+        var restante = segundos;
+
+        campoUsuario.disabled = true;
+        campoSenha.disabled = true;
+        btnEntrar.disabled = true;
+
+        var tick = function () {
+            if (restante <= 0) {
+                clearInterval(contagem);
+                contagem = null;
+
+                campoUsuario.disabled = false;
+                campoSenha.disabled = false;
+                btnEntrar.disabled = false;
+
+                mostrar("Você já pode tentar de novo.", "neutro");
+                campoSenha.focus();
+                return;
+            }
+
+            var minutos = Math.floor(restante / 60);
+            var segs = restante % 60;
+
+            mostrar(
+                "Muitas tentativas. Aguarde " +
+                    (minutos > 0 ? minutos + "min " : "") +
+                    segs +
+                    "s.",
+                "erro"
+            );
+
+            restante -= 1;
+        };
+
+        tick();
+        contagem = setInterval(tick, 1000);
+    }
+
+    /* ==============================================================
+       CAPS LOCK
+       ============================================================== */
+
+    function checarCapsLock(evento) {
+        var ligado =
+            evento.getModifierState &&
+            evento.getModifierState("CapsLock");
+
+        dica.textContent = ligado
+            ? "Caps Lock está ligado."
+            : "";
+    }
+
+    campoSenha.addEventListener("keyup", checarCapsLock);
+    campoSenha.addEventListener("keydown", checarCapsLock);
+
+    campoSenha.addEventListener("blur", function () {
+        dica.textContent = "";
+    });
+
+    /* ==============================================================
+       MOSTRAR / OCULTAR
+       ============================================================== */
+
+    btnVer.addEventListener("click", function () {
+        var visivel = campoSenha.type === "text";
+
+        campoSenha.type = visivel ? "password" : "text";
+        btnVer.textContent = visivel ? "mostrar" : "ocultar";
+
+        btnVer.setAttribute(
+            "aria-label",
+            visivel
+                ? "Mostrar a chave de acesso"
+                : "Ocultar a chave de acesso"
+        );
+
+        campoSenha.focus();
+    });
+
+    /* ==============================================================
+       ENVIO
+       ============================================================== */
+
+    form.addEventListener("submit", function (evento) {
+        evento.preventDefault();
+        entrar();
+    });
+
+    function entrar() {
+        if (enviando || btnEntrar.disabled) {
+            return;
+        }
+
+        var usuario = campoUsuario.value.trim();
+        var senha = campoSenha.value;
+
+        if (!usuario || !senha) {
+            mostrar("Preencha o usuário e a chave de acesso.", "erro");
+            (usuario ? campoSenha : campoUsuario).focus();
+            return;
+        }
+
+        if (usuario.length > 64 || senha.length > 512) {
+            mostrar("Valor longo demais para esses campos.", "erro");
+            return;
+        }
+
+        enviando = true;
+        btnEntrar.disabled = true;
+        btnEntrar.textContent = "Entrando…";
+        mostrar("Verificando…", "neutro");
+
+        fetch("/auth/login", {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Requested-With": "fetch"
+            },
+            body: JSON.stringify({
+                usuario: usuario,
+                senha: senha
+            })
+        })
+            .then(function (resposta) {
+                return resposta
+                    .json()
+                    .catch(function () {
+                        return {};
+                    })
+                    .then(function (dados) {
+                        return {
+                            status: resposta.status,
+                            dados: dados
+                        };
+                    });
+            })
+            .then(function (r) {
+                // A chave sai da memória da página assim que o
+                // servidor responde, dê certo ou não.
+                campoSenha.value = "";
+                senha = null;
+
+                if (r.status === 200 && r.dados && r.dados.token) {
+                    sucesso(r.dados);
+                    return;
+                }
+
+                if (r.status === 429) {
+                    travar(
+                        Number(r.dados.esperarSegundos) > 0
+                            ? Number(r.dados.esperarSegundos)
+                            : 60
+                    );
+                    return;
+                }
+
+                if (r.status === 401) {
+                    if (Number(r.dados.esperarSegundos) > 0) {
+                        travar(Number(r.dados.esperarSegundos));
+                        return;
+                    }
+
+                    var restantes = Number(r.dados.restantes);
+
+                    mostrar(
+                        "Usuário ou chave inválidos." +
+                            (restantes > 0
+                                ? " Tentativas restantes: " +
+                                  restantes +
+                                  "."
+                                : ""),
+                        "erro"
+                    );
+
+                    campoSenha.focus();
+                    return;
+                }
+
+                mostrar(
+                    typeof r.dados.erro === "string"
+                        ? r.dados.erro
+                        : "Não foi possível entrar agora.",
+                    "erro"
+                );
+            })
+            .catch(function () {
+                campoSenha.value = "";
+
+                mostrar(
+                    "Servidor fora do ar ou sem rede.",
+                    "erro"
+                );
+            })
+            .then(function () {
+                enviando = false;
+                btnEntrar.textContent = "Entrar";
+
+                if (!contagem) {
+                    btnEntrar.disabled = false;
+                }
+            });
+    }
+
+    function sucesso(dados) {
+        try {
+            sessionStorage.setItem(CHAVE_SESSAO, dados.token);
+
+            if (dados.expiraEm) {
+                sessionStorage.setItem(CHAVE_EXPIRA, dados.expiraEm);
+            }
+        } catch (e) {
+            mostrar(
+                "Ative o armazenamento do navegador para usar o monitor.",
+                "erro"
+            );
+            return;
+        }
+
+        mostrar("Pronto. Abrindo o monitor…", "ok");
+
+        // replace() em vez de href: o botão "voltar" não traz a
+        // pessoa de volta para a tela de login preenchida.
+        location.replace("/monitor.html");
+    }
+
+    campoUsuario.focus();
+})();
+</script>
+
+</body>
+
+</html>
