@@ -379,8 +379,71 @@ function porteiroDePaginas(req, res, next) {
     next();
 }
 
+// ------------------------------------------------------------------
+// PERFIL DE ADMINISTRADOR
+// ------------------------------------------------------------------
+
+/**
+ * Libera a rota só para sessões com perfil "admin". Usar nas rotas da
+ * parte de administração, depois de o token já ter sido validado:
+ *
+ *   router.post("/admin/...", exigirAdmin, handler)
+ *
+ * O token vem do header "Authorization: Bearer ...".
+ */
+function exigirAdmin(req, res, next) {
+    const cabecalho = req.headers.authorization || "";
+
+    const token = cabecalho.startsWith("Bearer ")
+        ? cabecalho.slice(7).trim()
+        : null;
+
+    const sessao = sessionStore.validarToken(token, contextoDoPedido(req));
+
+    if (!sessao) {
+        semCache(res);
+        return res.status(401).json({ erro: "Sessão inválida." });
+    }
+
+    if (sessao.perfil !== "admin") {
+        semCache(res);
+        return res.status(403).json({ erro: "Acesso restrito ao administrador." });
+    }
+
+    req.sessao = sessao;
+
+    next();
+}
+
+/**
+ * Versão de exigirAdmin para PÁGINAS de administração (navegação do
+ * navegador não manda o header Authorization): confere o cookie de
+ * portaria. Sem sessão -> login; sessão sem perfil admin -> monitor.
+ * Os dados da página continuam protegidos por exigirAdmin na API.
+ */
+function exigirAdminPagina(req, res, next) {
+    const sessao = sessionStore.validarGate(
+        lerCookies(req)[COOKIE_GATE],
+        contextoDoPedido(req)
+    );
+
+    semCache(res);
+
+    if (!sessao) {
+        return res.redirect(302, "/login.html");
+    }
+
+    if (sessao.perfil !== "admin") {
+        return res.redirect(302, "/monitor.html");
+    }
+
+    next();
+}
+
 module.exports = {
     COOKIE_GATE,
+    exigirAdmin,
+    exigirAdminPagina,
     lerCookies,
     definirCookieGate,
     limparCookieGate,

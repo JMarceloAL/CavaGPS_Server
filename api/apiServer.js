@@ -5,6 +5,7 @@ const express = require("express");
 const cors = require("cors");
 
 const routes = require("./routes");
+const adminRoutes = require("./adminRoutes");
 
 const {
     cabecalhosDeSeguranca,
@@ -15,6 +16,7 @@ const {
     COOKIE_GATE,
     apenasRedeInterna,
     ehAcessoInternoPermitido,
+    exigirAdminPagina,
 } = require("../auth/security");
 
 const sessionStore = require("../auth/sessionStore");
@@ -171,6 +173,11 @@ function createApiServer() {
 
     app.use("/auth", authRouter);
 
+    // Página de administração: além da sessão, exige perfil admin
+    // (antes do porteiro geral, que só confere se há sessão).
+    app.get(["/admin", "/admin.html"], exigirAdminPagina);
+    app.get("/admin", (req, res) => res.redirect(302, "/admin.html"));
+
     // O porteiro roda ANTES do express.static: sem sessão válida, o
     // monitor.html nem chega a ser lido do disco. Digitar
     // /monitor.html na barra leva direto para a tela de login.
@@ -186,6 +193,10 @@ function createApiServer() {
 
     // Atalho amigável.
     app.get("/monitor", (req, res) => res.redirect(302, "/monitor.html"));
+
+    // API da administração (comandos, pacotes, log bruto). Continua
+    // dentro do bloco "só rede interna"; cada rota exige perfil admin.
+    app.use("/admin/api", adminRoutes);
 
     // ---------------------------------------------------------------
     // A PARTIR DAQUI, LIVRE PARA A INTERNET

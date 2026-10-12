@@ -14,19 +14,53 @@
 
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
 
 <style nonce="__CSP_NONCE__">
 
+/* ------------------------------------------------------------------
+   PALETA — mesma do app CAVA-Tracker-j16 (src/theme/colors.ts)
+   ------------------------------------------------------------------ */
+
 :root {
 
-    --bg: #0f1115;
-    --panel: #171a21;
-    --border: #262b36;
-    --text: #e6e8eb;
-    --muted: #8b93a1;
-    --accent: #4fd1c5;
-    --danger: #ef5b5b;
-    --ok: #4fd18a;
+    --primary: #56AC00;
+    --primary-dark: #3F8200;
+    --primary-light: #EAF7D8;
+    --background: #F4F8F0;
+    --background-alt: #EEF5E6;
+    --surface: #FFFFFF;
+    --surface-alt: #F6FAF3;
+    --text: #1D2A1A;
+    --text-muted: #5F6F5C;
+    --border: #DDE9D2;
+    --input: #F8FBF6;
+    --button-text: #FFFFFF;
+    --danger: #D95C5C;
+    --aviso-bg: #FFF6E5;
+    --aviso-borda: #F2D3A0;
+    --aviso-texto: #8A5B1E;
+    --sombra: 0 10px 30px rgba(29, 42, 26, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+
+    :root {
+
+        --primary-light: #22351A;
+        --background: #121821;
+        --background-alt: #1A2430;
+        --surface: #1D2733;
+        --surface-alt: #243041;
+        --text: #F3F4F6;
+        --text-muted: #AFB9C7;
+        --border: #2D3A49;
+        --input: #1A2430;
+        --aviso-bg: #2A2114;
+        --aviso-borda: #5A4320;
+        --aviso-texto: #E8C08A;
+        --sombra: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
 }
 
 * {
@@ -42,7 +76,7 @@ body {
 
     margin: 0;
 
-    padding: env(safe-area-inset-top, 0px) 20px
+    padding: env(safe-area-inset-top, 0px) 16px
              env(safe-area-inset-bottom, 0px);
 
     font-family:
@@ -52,7 +86,7 @@ body {
         Roboto,
         sans-serif;
 
-    background: var(--bg);
+    background: var(--background);
 
     color: var(--text);
 
@@ -68,6 +102,8 @@ main {
     width: 100%;
 
     max-width: 400px;
+
+    padding: 32px 0;
 }
 
 /* ------------------------------------------------------------------
@@ -76,29 +112,65 @@ main {
 
 .marca {
 
-    margin: 0 0 6px;
+    display: flex;
 
-    font-size: 19px;
+    flex-direction: column;
 
-    font-weight: 600;
+    align-items: center;
 
-    letter-spacing: 0.2px;
+    text-align: center;
+
+    margin-bottom: 28px;
 }
 
-.marca span {
+.logo {
 
-    color: var(--accent);
+    width: 64px;
+
+    height: 64px;
+
+    border-radius: 18px;
+
+    background: var(--primary);
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    margin-bottom: 16px;
+
+    box-shadow: 0 8px 20px rgba(86, 172, 0, 0.3);
+}
+
+.logo svg {
+
+    width: 34px;
+
+    height: 34px;
+
+    fill: var(--button-text);
+}
+
+h1 {
+
+    margin: 0;
+
+    font-size: 28px;
+
+    font-weight: bold;
+
+    color: var(--text);
 }
 
 .sub {
 
-    margin: 0 0 22px;
+    margin: 8px 0 0;
 
-    color: var(--muted);
+    font-size: 15px;
 
-    font-size: 14px;
-
-    line-height: 1.5;
+    color: var(--text-muted);
 }
 
 /* ------------------------------------------------------------------
@@ -107,63 +179,15 @@ main {
 
 .cartao {
 
-    background: var(--panel);
+    background: var(--surface);
 
     border: 1px solid var(--border);
 
     border-radius: 12px;
 
-    padding: 24px 22px 22px;
+    padding: 24px 20px 20px;
 
-    position: relative;
-
-    overflow: hidden;
-}
-
-/* Fio de sinal no topo do cartão: a única peça decorativa da tela,
-   e ela anima uma vez só, quando a página abre. */
-.sinal {
-
-    position: absolute;
-
-    top: 0;
-
-    left: 0;
-
-    height: 2px;
-
-    width: 100%;
-
-    background:
-        linear-gradient(
-            90deg,
-            transparent,
-            var(--accent),
-            transparent
-        );
-
-    transform: translateX(-100%);
-
-    animation: varrer 1.4s ease-out 0.1s 1 forwards;
-}
-
-@keyframes varrer {
-
-    to {
-        transform: translateX(100%);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-    .sinal {
-
-        animation: none;
-
-        transform: none;
-
-        opacity: 0.45;
-    }
+    box-shadow: var(--sombra);
 }
 
 /* ------------------------------------------------------------------
@@ -172,7 +196,7 @@ main {
 
 .campo {
 
-    margin-bottom: 16px;
+    margin-bottom: 15px;
 }
 
 label {
@@ -181,34 +205,132 @@ label {
 
     font-size: 13px;
 
-    color: var(--muted);
+    font-weight: 600;
+
+    color: var(--text-muted);
 
     margin-bottom: 6px;
 }
 
-input {
+.input {
 
-    width: 100%;
+    display: flex;
 
-    padding: 11px 12px;
+    align-items: center;
 
-    background: #0d0f13;
+    height: 50px;
+
+    padding: 0 6px 0 12px;
+
+    background: var(--input);
 
     border: 1px solid var(--border);
 
-    border-radius: 8px;
+    border-radius: 10px;
+
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.input:focus-within {
+
+    border-color: var(--primary);
+
+    box-shadow: 0 0 0 3px rgba(86, 172, 0, 0.18);
+}
+
+.input > svg {
+
+    flex: none;
+
+    width: 20px;
+
+    height: 20px;
+
+    margin-right: 8px;
+
+    fill: var(--text-muted);
+}
+
+.input input {
+
+    flex: 1;
+
+    min-width: 0;
+
+    height: 100%;
+
+    border: 0;
+
+    outline: 0;
+
+    background: transparent;
 
     color: var(--text);
 
-    font-size: 15px;
+    font-size: 16px;
 
     font-family: inherit;
 }
 
-input:focus-visible,
+.input input::placeholder {
+
+    color: var(--text-muted);
+
+    opacity: 0.7;
+}
+
+.ver {
+
+    flex: none;
+
+    width: 38px;
+
+    height: 38px;
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    background: transparent;
+
+    border: 0;
+
+    border-radius: 8px;
+
+    cursor: pointer;
+}
+
+.ver svg {
+
+    width: 20px;
+
+    height: 20px;
+
+    fill: var(--text-muted);
+}
+
+.ver:hover {
+
+    background: var(--background-alt);
+}
+
+.ver .olho-fechado {
+    display: none;
+}
+
+.ver.visivel .olho-aberto {
+    display: none;
+}
+
+.ver.visivel .olho-fechado {
+    display: block;
+}
+
 button:focus-visible {
 
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--primary);
 
     outline-offset: 2px;
 }
@@ -221,52 +343,15 @@ button:disabled {
     cursor: not-allowed;
 }
 
-.senha-wrap {
+.dica {
 
-    position: relative;
-}
-
-.senha-wrap input {
-
-    padding-right: 76px;
-
-    font-family:
-        ui-monospace,
-        SFMono-Regular,
-        Menlo,
-        monospace;
-
-    letter-spacing: 0.4px;
-}
-
-.ver {
-
-    position: absolute;
-
-    top: 50%;
-
-    right: 6px;
-
-    transform: translateY(-50%);
-
-    background: transparent;
-
-    border: 1px solid var(--border);
-
-    border-radius: 6px;
-
-    color: var(--muted);
+    margin-top: 6px;
 
     font-size: 12px;
 
-    padding: 5px 9px;
+    color: var(--text-muted);
 
-    cursor: pointer;
-}
-
-.ver:hover {
-
-    color: var(--text);
+    min-height: 16px;
 }
 
 /* ------------------------------------------------------------------
@@ -277,25 +362,32 @@ button.entrar {
 
     width: 100%;
 
-    padding: 12px;
+    height: 50px;
 
-    margin-top: 4px;
+    margin-top: 10px;
 
-    background: var(--accent);
+    background: var(--primary);
 
-    color: #06231f;
+    color: var(--button-text);
 
     border: 0;
 
-    border-radius: 8px;
+    border-radius: 10px;
 
-    font-size: 15px;
+    font-size: 16px;
 
-    font-weight: 600;
+    font-weight: bold;
 
     font-family: inherit;
 
     cursor: pointer;
+
+    transition: background 0.15s;
+}
+
+button.entrar:hover:not(:disabled) {
+
+    background: var(--primary-dark);
 }
 
 /* ------------------------------------------------------------------
@@ -306,11 +398,13 @@ button.entrar {
 
     margin-top: 14px;
 
-    font-size: 13px;
+    font-size: 14px;
 
     line-height: 1.5;
 
-    min-height: 19px;
+    min-height: 21px;
+
+    text-align: center;
 }
 
 .aviso.erro {
@@ -320,53 +414,46 @@ button.entrar {
 
 .aviso.ok {
 
-    color: var(--ok);
+    color: var(--primary);
+
+    font-weight: 600;
 }
 
 .aviso.neutro {
 
-    color: var(--muted);
-}
-
-.dica {
-
-    margin-top: 8px;
-
-    font-size: 12px;
-
-    color: var(--muted);
-
-    min-height: 16px;
-}
-
-.rodape {
-
-    margin-top: 18px;
-
-    font-size: 12px;
-
-    color: var(--muted);
-
-    line-height: 1.6;
+    color: var(--text-muted);
 }
 
 .inseguro {
 
-    margin-bottom: 16px;
+    margin-bottom: 18px;
 
     padding: 10px 12px;
 
-    border: 1px solid #5a3a1e;
+    border: 1px solid var(--aviso-borda);
 
-    background: #24180d;
+    background: var(--aviso-bg);
 
-    border-radius: 8px;
+    border-radius: 10px;
 
     font-size: 12.5px;
 
     line-height: 1.5;
 
-    color: #e8c08a;
+    color: var(--aviso-texto);
+}
+
+.rodape {
+
+    margin: 18px 0 0;
+
+    font-size: 12px;
+
+    text-align: center;
+
+    color: var(--text-muted);
+
+    line-height: 1.6;
 }
 
 [hidden] {
@@ -382,18 +469,22 @@ button.entrar {
 
 <main>
 
-    <h1 class="marca">
-        Cavalleta <span>Connect</span>
-    </h1>
+    <div class="marca">
 
-    <p class="sub">
-        Entre para abrir o monitor dos rastreadores.
-        A sessão vale só enquanto esta aba estiver aberta.
-    </p>
+        <div class="logo" aria-hidden="true">
+            <!-- Ícone "location-sharp" (Ionicons), o mesmo estilo do app -->
+            <svg viewBox="0 0 512 512">
+                <path d="M256 32C167.67 32 96 96.51 96 176c0 128 160 304 160 304s160-176 160-304c0-79.49-71.67-144-160-144zm0 224a64 64 0 1164-64 64.07 64.07 0 01-64 64z"/>
+            </svg>
+        </div>
+
+        <h1>Cavalleta Connect</h1>
+
+        <p class="sub">Entre para acessar o monitor dos rastreadores</p>
+
+    </div>
 
     <div class="cartao">
-
-        <div class="sinal"></div>
 
         <div id="avisoInseguro" class="inseguro" hidden>
             Esta conexão não é HTTPS. Em rede aberta, a senha trafega
@@ -401,48 +492,58 @@ button.entrar {
             ou VPN) antes de expor o servidor à internet.
         </div>
 
-        <!-- action vazio + preventDefault: o formulário nunca é
-             enviado do jeito tradicional, então a senha jamais vai
-             parar na barra de endereços nem no histórico. -->
+        <!-- O formulário nunca é enviado do jeito tradicional
+             (preventDefault), então a senha jamais vai parar na barra
+             de endereços nem no histórico. -->
         <form id="form" autocomplete="off" novalidate>
 
             <div class="campo">
 
                 <label for="usuario">Usuário</label>
 
-                <input
-                    id="usuario"
-                    name="usuario"
-                    type="text"
-                    placeholder="Usuario"
-                    maxlength="64"
-                    autocomplete="off"
-                    autocapitalize="none"
-                    autocorrect="off"
-                    spellcheck="false"
-                    data-lpignore="true"
-                    required
-                >
+                <div class="input">
+
+                    <svg viewBox="0 0 512 512" aria-hidden="true">
+                        <path d="M332.64 64.58C313.18 43.57 286 32 256 32c-30.16 0-57.43 11.5-76.8 32.38-19.58 21.11-29.12 49.8-26.88 80.78C156.76 206.28 203.27 256 256 256s99.16-49.71 103.67-110.82c2.27-30.7-7.33-59.33-27.03-80.6zM432 480H80a31 31 0 01-24.2-11.13c-6.5-7.77-9.12-18.38-7.18-29.11C57.06 392.94 83.4 353.61 124.8 326c36.78-24.51 83.37-38 131.2-38s94.42 13.5 131.2 38c41.4 27.6 67.74 66.93 76.18 113.75 1.94 10.73-.68 21.34-7.18 29.11A31 31 0 01432 480z"/>
+                    </svg>
+
+                    <input
+                        id="usuario"
+                        name="usuario"
+                        type="text"
+                        placeholder="Seu usuário"
+                        maxlength="64"
+                        autocomplete="username"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
+                        required
+                    >
+
+                </div>
 
             </div>
 
             <div class="campo">
 
-                <label for="senha">Chave de acesso</label>
+                <label for="senha">Senha</label>
 
-                <div class="senha-wrap">
+                <div class="input">
+
+                    <svg viewBox="0 0 512 512" aria-hidden="true">
+                        <path d="M368 192h-16v-80a96 96 0 10-192 0v80h-16a64.07 64.07 0 00-64 64v176a64.07 64.07 0 0064 64h224a64.07 64.07 0 0064-64V256a64.07 64.07 0 00-64-64zm-48 0H192v-80a64 64 0 11128 0z"/>
+                    </svg>
 
                     <input
                         id="senha"
                         name="senha"
                         type="password"
-                        placeholder="Chave de acesso"
+                        placeholder="Sua senha"
                         maxlength="512"
-                        autocomplete="off"
+                        autocomplete="current-password"
                         autocapitalize="none"
                         autocorrect="off"
                         spellcheck="false"
-                        data-lpignore="true"
                         required
                     >
 
@@ -450,9 +551,16 @@ button.entrar {
                         type="button"
                         id="btnVer"
                         class="ver"
-                        aria-label="Mostrar a chave de acesso"
+                        aria-label="Mostrar a senha"
                     >
-                        mostrar
+                        <svg class="olho-aberto" viewBox="0 0 512 512" aria-hidden="true">
+                            <circle cx="256" cy="256" r="64"/>
+                            <path d="M490.84 238.6c-26.46-40.92-60.79-75.68-99.27-100.53C349 110.55 302 96 255.66 96c-42.52 0-84.33 12.15-124.27 36.11-40.73 24.43-77.63 60.12-109.68 106.07a31.92 31.92 0 00-.64 35.54c26.41 41.33 60.4 76.14 98.28 100.65C162 402 207.9 416 255.66 416c46.71 0 93.81-14.43 136.2-41.72 38.46-24.77 72.72-59.66 99.08-100.92a32.2 32.2 0 00-.1-34.76zM256 352a96 96 0 1196-96 96.11 96.11 0 01-96 96z"/>
+                        </svg>
+                        <svg class="olho-fechado" viewBox="0 0 512 512" aria-hidden="true">
+                            <path d="M432 448a15.92 15.92 0 01-11.31-4.69l-352-352a16 16 0 0122.62-22.62l352 352A16 16 0 01432 448zM248 315.85l-51.79-51.79a2 2 0 00-3.39 1.69 64.11 64.11 0 0053.49 53.49 2 2 0 001.69-3.39zM264 196.15L315.87 248a2 2 0 003.4-1.69 64.13 64.13 0 00-53.55-53.55 2 2 0 00-1.72 3.39z"/>
+                            <path d="M491 273.36a32.2 32.2 0 00-.1-34.76c-26.46-40.92-60.79-75.68-99.27-100.53C349 110.55 302 96 255.68 96a226.54 226.54 0 00-71.82 11.79 4 4 0 00-1.56 6.63l47.24 47.24a4 4 0 003.82 1.05 96 96 0 01116 116 4 4 0 001.05 3.81l67.95 68a4 4 0 005.4.24 343.81 343.81 0 0067.24-77.4zM256 352a96 96 0 01-93.3-118.63 4 4 0 00-1.05-3.81l-66.84-66.87a4 4 0 00-5.41-.23c-24.39 20.81-47 46.13-67.67 75.72a31.92 31.92 0 00-.64 35.54c26.41 41.33 60.39 76.14 98.28 100.65C162.06 402 207.92 416 255.68 416a238.22 238.22 0 0072.64-11.55 4 4 0 001.61-6.64l-47.47-47.46a4 4 0 00-3.81-1.05A96 96 0 01256 352z"/>
+                        </svg>
                     </button>
 
                 </div>
@@ -474,12 +582,12 @@ button.entrar {
             aria-live="polite"
         ></div>
 
-        <p class="rodape">
-            Depois de 5 tentativas erradas o acesso fica
-            bloqueado por alguns minutos.
-        </p>
-
     </div>
+
+    <p class="rodape">
+        Depois de 5 tentativas erradas o acesso fica bloqueado por
+        alguns minutos. A sessão vale só enquanto esta aba estiver aberta.
+    </p>
 
 </main>
 
@@ -502,6 +610,8 @@ button.entrar {
 
     var CHAVE_SESSAO = "cc_token";
     var CHAVE_EXPIRA = "cc_expira";
+    var CHAVE_USUARIO = "cc_usuario";
+    var CHAVE_PERFIL = "cc_perfil";
 
     var $ = function (id) {
         return document.getElementById(id);
@@ -527,6 +637,8 @@ button.entrar {
     try {
         sessionStorage.removeItem(CHAVE_SESSAO);
         sessionStorage.removeItem(CHAVE_EXPIRA);
+        sessionStorage.removeItem(CHAVE_USUARIO);
+        sessionStorage.removeItem(CHAVE_PERFIL);
     } catch (e) {
         /* navegador com storage desativado: seguimos assim mesmo */
     }
@@ -622,13 +734,11 @@ button.entrar {
         var visivel = campoSenha.type === "text";
 
         campoSenha.type = visivel ? "password" : "text";
-        btnVer.textContent = visivel ? "mostrar" : "ocultar";
+        btnVer.classList.toggle("visivel", !visivel);
 
         btnVer.setAttribute(
             "aria-label",
-            visivel
-                ? "Mostrar a chave de acesso"
-                : "Ocultar a chave de acesso"
+            visivel ? "Mostrar a senha" : "Ocultar a senha"
         );
 
         campoSenha.focus();
@@ -652,7 +762,7 @@ button.entrar {
         var senha = campoSenha.value;
 
         if (!usuario || !senha) {
-            mostrar("Preencha o usuário e a chave de acesso.", "erro");
+            mostrar("Preencha o usuário e a senha.", "erro");
             (usuario ? campoSenha : campoUsuario).focus();
             return;
         }
@@ -694,7 +804,7 @@ button.entrar {
                     });
             })
             .then(function (r) {
-                // A chave sai da memória da página assim que o
+                // A senha sai da memória da página assim que o
                 // servidor responde, dê certo ou não.
                 campoSenha.value = "";
                 senha = null;
@@ -722,7 +832,7 @@ button.entrar {
                     var restantes = Number(r.dados.restantes);
 
                     mostrar(
-                        "Usuário ou chave inválidos." +
+                        "Usuário ou senha inválidos." +
                             (restantes > 0
                                 ? " Tentativas restantes: " +
                                   restantes +
@@ -763,6 +873,8 @@ button.entrar {
     function sucesso(dados) {
         try {
             sessionStorage.setItem(CHAVE_SESSAO, dados.token);
+            sessionStorage.setItem(CHAVE_USUARIO, dados.usuario || "");
+            sessionStorage.setItem(CHAVE_PERFIL, dados.perfil || "");
 
             if (dados.expiraEm) {
                 sessionStorage.setItem(CHAVE_EXPIRA, dados.expiraEm);

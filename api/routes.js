@@ -13,6 +13,9 @@ const apiKeyMiddleware =
 const historyStore =
     require("../data/historyStore");
 
+const positionStore =
+    require("../data/positionStore");
+
 // Todas as rotas exigem x-api-key
 router.use(apiKeyMiddleware);
 
@@ -493,6 +496,50 @@ router.get(
         }
 
         res.json(report);
+    }
+);
+
+// ============================================================
+// HISTÓRICO COMPLETO DE POSIÇÕES (um dia)
+// ============================================================
+//
+// ?date=AAAA-MM-DD (horário de Brasília). Sem data: hoje.
+// Todas as posições válidas do dia, em ordem de horário — inclusive as
+// que chegaram atrasadas (buffer do rastreador), com `atrasado: true`.
+//
+
+router.get(
+    "/tracker/:imei/positions",
+    async (req, res, next) => {
+        if (!trackerOr404(req, res)) return;
+
+        const date =
+            typeof req.query.date === "string"
+                ? req.query.date
+                : brasiliaDateKey(new Date());
+
+        try {
+            const result =
+                await positionStore.lerDia(
+                    req.params.imei,
+                    date
+                );
+
+            if (result.error) {
+                return res
+                    .status(400)
+                    .json({ error: result.error });
+            }
+
+            res.json({
+                imei: req.params.imei,
+                date,
+                total: result.value.length,
+                positions: result.value
+            });
+        } catch (error) {
+            next(error);
+        }
     }
 );
 

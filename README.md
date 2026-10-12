@@ -178,12 +178,60 @@ ws.onerror = (err) => console.error("Erro no WebSocket:", err);
 | GET    | `/api/trackers`         | Lista todos os rastreadores já vistos        | Sim            |
 | GET    | `/api/tracker/:imei`    | Dados completos (gps + heartbeat) de um IMEI | Sim            |
 | GET    | `/api/location/:imei`   | Só a localização atual (formato enxuto)      | Sim            |
+| GET    | `/api/tracker/:imei/positions?date=AAAA-MM-DD` | Todas as posições de um dia (inclusive as atrasadas) | Sim |
 
 No app, envie sempre o header:
 
 ```
 x-api-key: SUA_CHAVE_AQUI
 ```
+
+## Administração do rastreador (`/admin.html`)
+
+Página só para o perfil **admin** (rede interna, mesma sessão do monitor):
+
+- **Aparelho**: bateria em volts/% (resposta do `STATUS#`), sinal GSM,
+  tensão externa, torre de celular, chip.
+- **Configuração do aparelho**: TIMER, HBT, alarmes (vibração, corte de
+  energia, deslocamento...), relé, modo de economia — lidos das respostas
+  dos comandos, com avisos quando algo atrapalha o servidor.
+- **Enviar comando**: os comandos de texto do manual do J16, enviados pela
+  conexão TCP (pacote 0x80), sem gastar SMS. Só os comandos da lista em
+  `tcp/commands.js`, com faixas de valores fixas. Ficam de fora, de
+  propósito: `SERVER,...`, `APN,...`, `FORMAT`, `GMT,...`, números SOS/CENTER
+  e escuta. O bloqueio (`RELAY,1#`) é recusado com o veículo andando.
+- **Pacotes recebidos** e **códigos de alarme**: quantos de cada protocolo
+  chegaram (inclusive os ainda não mapeados) e o último hex de cada um.
+- **Log bruto**: todos os pacotes de um dia, em hex (RX/TX).
+
+Ao conectar, o servidor lê sozinho a configuração do aparelho (`PARAM#`,
+`TIMER#`, `HBT#`, `SENALM#`) se a última leitura tiver mais de 6 h, e pede
+`STATUS#` a cada 30 min. Se o aparelho não responder 3 vezes seguidas, as
+consultas automáticas param por 24 h.
+
+### Variáveis de ambiente novas (todas opcionais)
+
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `RAW_LOG` | `1` | `0` desliga o log bruto (`data/raw/`) |
+| `RAW_LOG_DIAS` | `30` | dias de log bruto guardados |
+| `POSICOES_DIAS` | `0` | apaga posições (`data/positions/`) mais velhas que N dias; `0` = guarda tudo |
+| `COMANDOS_AUTOMATICOS` | `1` | `0` desliga as consultas automáticas |
+| `CONSULTA_STATUS_MINUTOS` | `30` | intervalo do `STATUS#` automático (`0` = nunca) |
+| `CONSULTA_CONFIG_HORAS` | `6` | idade máxima da configuração lida do aparelho |
+| `GT06_COMANDO_IDIOMA` | `0` | `1` acrescenta os 2 bytes de idioma no comando 0x80 (alguns modelos exigem) |
+| `GT06_IGNORAR_CRC` | `0` | `1` aceita pacotes com CRC errado (só para diagnóstico) |
+
+## Testes
+
+```bash
+npm test
+```
+
+Testes do protocolo (CRC, separação de pacotes, parser) e dos comandos
+(validação e leitura das respostas do manual), com `node:test`, sem
+dependências. Para acrescentar pacotes reais do J16, copie o hex de
+`data/raw/<imei>/<dia>.log`.
 
 ## Estrutura
 
@@ -192,18 +240,31 @@ gps-server/
 ├── server.js              <- inicia tudo
 ├── parser.js               <- interpreta os pacotes do protocolo GT06
 ├── package.json
-├── .env.example
 │
 ├── data/
-│   └── trackerStore.js     <- memória dos rastreadores
+│   ├── trackerStore.js     <- memória dos rastreadores
+│   ├── persistence.js      <- grava data/store.json
+│   ├── historyStore.js     <- resumo de todas as rotas (relatórios)
+│   ├── positionStore.js    <- todas as posições, um arquivo por dia
+│   ├── rawLog.js           <- log bruto dos pacotes (hex)
+│   └── appendBuffer.js     <- gravação em lote dos dois acima
 │
 ├── tcp/
-│   └── tcpServer.js        <- servidor TCP que fala com o rastreador
+│   ├── tcpServer.js        <- conexões TCP com os rastreadores
+│   ├── frameDecoder.js     <- separa o fluxo TCP em pacotes + CRC
+│   ├── handlers/           <- tratamento por tipo de pacote
+│   ├── commands.js         <- catálogo de comandos + leitura das respostas
+│   ├── commandService.js   <- fila de comandos (0x80) por rastreador
+│   └── log.js              <- log no console + terminal do monitor
+│
+├── alerts/
+│   └── alertEngine.js      <- eventos (velocidade, cercas, offline...)
 │
 ├── api/
 │   ├── apiServer.js        <- cria o app Express
 │   ├── middleware.js       <- valida x-api-key
-│   └── routes.js           <- rotas REST
+│   ├── routes.js           <- rotas REST do app
+│   └── adminRoutes.js      <- API da página de administração
 │
 ├── realtime/
 │   └── wsServer.js          <- WebSocket (tempo real) em /ws
@@ -219,10 +280,12 @@ gps-server/
   hemisfério Sul/Oeste (Brasil) e força o sinal negativo em latitude e
   longitude. Se algum dia usar o rastreador fora do Brasil, essa lógica
   precisa ser revista usando os bits reais de hemisfério do pacote.
-- **Histórico**: este servidor só guarda o *último* estado de cada
-  rastreador em memória (some se o processo reiniciar). Se você quiser
-  manter histórico de posições no próprio servidor (em vez de só no
-  app), será necessário adicionar um banco de dados (SQLite/Postgres).
-- **ACK**: login e heartbeat recebem confirmação (ACK) do servidor, como
-  a maioria dos firmwares GT06 espera. Pacotes de GPS normalmente não
-  precisam de ACK, então não implementamos um para eles.
+- **Histórico**: o estado de cada rastreador fica em `data/store.json`
+  (10 últimas rotas com pontos), o resumo de todas as rotas em
+  `data/history/` e todas as posições em `data/positions/<imei>/<dia>.jsonl`.
+- **Pacotes atrasados** (buffer do rastreador ao voltar o sinal): não vão
+  para o tempo real nem mudam a posição atual, mas são gravados no
+  histórico de posições e, se caírem na rota em andamento, entram nela.
+- **ACK**: login, heartbeat e alarme recebem confirmação (ACK) do
+  servidor, e o pedido de hora (0x8A) recebe a hora UTC. Pacotes de GPS
+  não precisam de ACK.

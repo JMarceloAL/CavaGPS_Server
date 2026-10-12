@@ -7,8 +7,9 @@
 //   GET  /auth/me      -> confirma que o token ainda vale
 //   POST /auth/ping    -> renova o tempo de inatividade
 //
-// O usuário é "admin" (configurável em ADMIN_USER) e a senha é a
-// API_KEY do .env, como pedido.
+// Usuários e senhas ficam em auth/userStore.js (data/users.json). A
+// API_KEY do .env NÃO é mais usada como senha — ela serve só para o
+// aplicativo chamar a API.
 
 const crypto = require("crypto");
 const fs = require("fs");
@@ -17,6 +18,7 @@ const express = require("express");
 
 const sessionStore = require("./sessionStore");
 const limiter = require("./loginLimiter");
+const userStore = require("./userStore");
 
 const {
     lerCookies,
@@ -30,27 +32,8 @@ const {
 
 const router = express.Router();
 
-const USUARIO_ESPERADO = process.env.ADMIN_USER || "admin";
-
 const LIMITE_USUARIO = 64;
 const LIMITE_SENHA = 512;
-
-// ------------------------------------------------------------------
-// COMPARAÇÃO EM TEMPO CONSTANTE
-// ------------------------------------------------------------------
-
-/**
- * Compara dois textos sem vazar informação pelo tempo de execução.
- * Passamos pelo SHA-256 antes para que os buffers tenham sempre o
- * mesmo tamanho — timingSafeEqual exige isso e, de quebra, o próprio
- * tamanho da senha deixa de ser observável.
- */
-function iguaisEmTempoConstante(a, b) {
-    const ha = crypto.createHash("sha256").update(String(a)).digest();
-    const hb = crypto.createHash("sha256").update(String(b)).digest();
-
-    return crypto.timingSafeEqual(ha, hb);
-}
 
 function textoValido(valor, limite) {
     return (
@@ -108,16 +91,6 @@ router.post("/login", async (req, res) => {
 
     semCache(res);
 
-    if (!process.env.API_KEY) {
-        console.error(
-            "[auth] API_KEY não configurada no .env — login desativado."
-        );
-
-        return res.status(500).json({
-            erro: "Servidor sem API_KEY configurada.",
-        });
-    }
-
     const bloqueio = limiter.checar(ip);
 
     if (!bloqueio.permitido) {
@@ -139,15 +112,14 @@ router.post("/login", async (req, res) => {
     const usuario = usuarioOk ? corpo.usuario.trim() : "";
     const senha = senhaOk ? corpo.senha : "";
 
-    const usuarioConfere =
-        usuarioOk && iguaisEmTempoConstante(usuario, USUARIO_ESPERADO);
-
-    const senhaConfere =
-        senhaOk && iguaisEmTempoConstante(senha, process.env.API_KEY);
+    // verificar() roda o scrypt mesmo quando o usuário não existe, para
+    // o tempo de resposta não revelar quais usuários estão cadastrados.
+    const conta = await userStore.verificar(usuario, senha);
+    const autorizado = usuarioOk && senhaOk && conta !== null;
 
     await limiter.atraso();
 
-    if (!usuarioConfere || !senhaConfere) {
+    if (!autorizado) {
         const falha = limiter.registrarFalha(ip);
 
         console.warn(
@@ -166,18 +138,22 @@ router.post("/login", async (req, res) => {
     limiter.registrarSucesso(ip);
 
     const sessao = sessionStore.criar({
-        usuario: USUARIO_ESPERADO,
+        usuario: conta.usuario,
+        perfil: conta.perfil,
         ip: contexto.ip,
         userAgent: contexto.userAgent,
     });
 
     definirCookieGate(req, res, sessao.gateToken);
 
-    console.log(`[auth] Login autorizado (ip=${ip})`);
+    console.log(
+        `[auth] Login autorizado (usuario=${conta.usuario}, ip=${ip})`
+    );
 
     res.json({
         token: sessao.token,
         usuario: sessao.usuario,
+        perfil: sessao.perfil,
         expiraEm: new Date(
             sessao.criadaEm + sessionStore.TTL_ABSOLUTO_MS
         ).toISOString(),
@@ -215,6 +191,7 @@ router.get("/me", (req, res) => {
 
     res.json({
         usuario: sessao.usuario,
+        perfil: sessao.perfil,
         expiraEm: new Date(
             sessao.criadaEm + sessionStore.TTL_ABSOLUTO_MS
         ).toISOString(),

@@ -14,6 +14,10 @@
 //   GEOFENCE_EXIT      saiu de uma cerca virtual
 //   ALARM              qualquer alarme enviado pelo próprio rastreador
 //                      (vibração, SOS...) — sempre registrado
+//   DEVICE_CONFIG      configuração do aparelho que atrapalha o servidor
+//                      (vibração desligada, envio lento, modo de economia)
+//   CLOCK_OFFSET       relógio/fuso do rastreador errado: os pacotes
+//                      chegam com horas de diferença e seriam descartados
 
 const trackerStore = require("../data/trackerStore");
 
@@ -38,11 +42,46 @@ const GEOFENCE_EXIT_MARGIN_RATIO = 0.1;
 
 const ALARM_TITLES = {
     SHOCK: "Alarme de vibração",
+    MOVEMENT: "Alarme de deslocamento",
     SOS: "Botão SOS acionado",
-    GEOFENCE: "Alarme de cerca (rastreador)",
+    "GEOFENCE ENTER": "Entrou na cerca (rastreador)",
+    "GEOFENCE EXIT": "Saiu da cerca (rastreador)",
     "OVER SPEED": "Excesso de velocidade (rastreador)",
-    "GPS LOST": "Sinal de GPS perdido",
+    "LOW BATTERY": "Bateria interna baixa",
+    "LOW EXTERNAL BATTERY": "Bateria do veículo baixa",
+    "LOW BATTERY PROTECTION": "Proteção de bateria baixa",
+    "POWER OFF": "Rastreador desligado",
+    "POWER ON": "Rastreador ligado",
+    TAMPER: "Violação do rastreador",
+    "SIM CHANGE": "Troca de chip",
+    DOOR: "Porta aberta",
+    "ACC ON": "Ignição ligada",
+    "ACC OFF": "Ignição desligada",
 };
+
+// Silêncio esperado (heartbeat) × margem = limite do alerta de "sem
+// comunicação", quando o intervalo do aparelho é conhecido.
+const OFFLINE_EXPECTED_MARGIN = 1.5;
+
+// Relógio errado: N pacotes seguidos com a MESMA diferença (múltiplo
+// de 15 min, acima de 50 min), observada por pelo menos X minutos de
+// relógio do servidor, com o horário dos pacotes andando junto com o
+// relógio. A exigência de tempo separa isso do despejo de buffer (também
+// chega com horas de atraso, mas em poucos segundos); a de "andar junto"
+// separa de um horário velho repetido.
+const CLOCK_MIN_OFFSET_MIN = 50;
+const CLOCK_STEP_MIN = 15;
+const CLOCK_TOLERANCE_MIN = 3;
+const CLOCK_MIN_SAMPLES = 5;
+const CLOCK_MIN_SPAN_MS = 5 * 60 * 1000;
+const CLOCK_MAX_DRIFT_MS = 2 * 60 * 1000;
+
+// Envio de GPS mais lento que isso (com ignição desligada, que é o
+// estado permanente sem o fio do ACC) deixa as rotas com poucos pontos.
+const TIMER_ACC_OFF_LENTO_SEG = 60;
+
+// imei -> { offsetMin, amostras, desde }
+const clockSamples = new Map();
 
 let realtime = null;
 let offlineTimer = null;
@@ -259,6 +298,8 @@ function handleDeviceStatus(imei, terminal, extra = {}) {
         defense: terminal.defesaAtivada,
         voltageLevel: extra.voltageLevel,
         gsmLevel: extra.gsmLevel,
+        voltageText: extra.voltageText,
+        gsmText: extra.gsmText,
     });
 
     const settings = trackerStore.getSettings(imei);
@@ -308,12 +349,19 @@ function handleAlarm(imei, info) {
     handleDeviceStatus(imei, info.terminal, {
         voltageLevel: info.nivelVoltagem,
         gsmLevel: info.nivelGsm,
+        voltageText: info.nivelVoltagemDescricao,
+        gsmText: info.nivelGsmDescricao,
     });
 
     const position = positionOf(info.gpsValido ? info : null);
 
     const resolvedPosition =
         position.latitude !== null ? position : lastKnownPosition(imei);
+
+    // 0x00 = "sem alarme": é só um pacote de status, não vira evento.
+    if (info.codigoAlarme === 0x00) {
+        return;
+    }
 
     // 0x02 = POWER CUT: vira o alerta de corte de alimentação.
     if (info.codigoAlarme === 0x02) {
@@ -335,8 +383,175 @@ function handleAlarm(imei, info) {
         data: {
             alarmCode: info.codigoAlarme,
             alarm: info.alarme,
+            known: info.alarmeConhecido !== false,
             speed: info.velocidade,
         },
+    });
+}
+
+// =====================================================================
+// CONFIGURAÇÃO DO APARELHO
+// =====================================================================
+
+/**
+ * Compara a configuração lida do aparelho (respostas de PARAM#,
+ * SENALM#, TIMER#...) com o que o servidor precisa e avisa UMA vez por
+ * problema (de novo só se o problema sumir e voltar).
+ */
+function handleDeviceConfig(imei, previous, current) {
+    const state = trackerStore.getAlertState(imei);
+
+    if (!state) {
+        return;
+    }
+
+    if (!state.configAvisos) {
+        state.configAvisos = {};
+    }
+
+    const avisos = [];
+
+    if (current.vibracao && current.vibracao.ligado === false) {
+        avisos.push({
+            chave: "vibracao",
+            title: "Alarme de vibração desligado",
+            message:
+                "O rastreador está com o alarme de vibração (SENALM) desligado. " +
+                "As rotas passam a ser abertas só pela confirmação do GPS, que demora um pouco mais.",
+        });
+    }
+
+    const accOffSeg = Number(current.timer?.accOffSeg);
+
+    if (Number.isFinite(accOffSeg) && accOffSeg > TIMER_ACC_OFF_LENTO_SEG) {
+        avisos.push({
+            chave: `timer:${accOffSeg}`,
+            title: "Envio de GPS lento",
+            message:
+                `Com a ignição desligada o rastreador envia o GPS a cada ${accOffSeg} s. ` +
+                "Sem o fio do ACC ligado ele fica sempre nesse modo e as rotas ficam com poucos pontos.",
+        });
+    }
+
+    if (current.sonoDesconecta === true) {
+        avisos.push({
+            chave: "sono",
+            title: "Modo de economia derruba a conexão",
+            message:
+                "O rastreador desconecta do servidor quando entra em modo de economia " +
+                "(SLPDISCONNECT=1). Ele vai aparecer offline com o veículo parado.",
+        });
+    }
+
+    const ativos = new Set(avisos.map((aviso) => aviso.chave));
+
+    // Problema resolvido: esquece, pra avisar de novo se voltar.
+    for (const chave of Object.keys(state.configAvisos)) {
+        if (!ativos.has(chave)) {
+            delete state.configAvisos[chave];
+        }
+    }
+
+    for (const aviso of avisos) {
+        if (state.configAvisos[aviso.chave]) {
+            continue;
+        }
+
+        state.configAvisos[aviso.chave] = new Date().toISOString();
+
+        emit(imei, {
+            type: "DEVICE_CONFIG",
+            title: aviso.title,
+            message: aviso.message,
+            ...lastKnownPosition(imei),
+            data: { config: aviso.chave },
+        });
+    }
+
+    trackerStore.saveSoon();
+}
+
+// =====================================================================
+// RELÓGIO DO RASTREADOR
+// =====================================================================
+
+/**
+ * Chamado para cada pacote com fix VÁLIDO (GPS/alarme), ANTES do filtro
+ * de atrasados (sem fix, o horário pode ser o do último fix, velho). Se o rastreador estiver com o fuso errado (ex: alguém mandou
+ * GMT,W,3,0# e o modelo aplica o fuso também aos pacotes), todo GPS
+ * chega com horas de diferença e é descartado como "atrasado" sem
+ * ninguém perceber. Aqui isso vira um aviso.
+ */
+function checkClock(imei, dataUTC) {
+    if (!dataUTC) {
+        return;
+    }
+
+    const pacoteMs = Date.parse(`${String(dataUTC).replace(" ", "T")}Z`);
+
+    if (!Number.isFinite(pacoteMs)) {
+        return;
+    }
+
+    const agora = Date.now();
+    const diffMin = (agora - pacoteMs) / 60000;
+    const arredondado = Math.round(diffMin / CLOCK_STEP_MIN) * CLOCK_STEP_MIN;
+
+    const suspeito =
+        Math.abs(diffMin) >= CLOCK_MIN_OFFSET_MIN &&
+        Math.abs(diffMin - arredondado) <= CLOCK_TOLERANCE_MIN;
+
+    const state = trackerStore.getAlertState(imei);
+
+    if (!suspeito) {
+        clockSamples.delete(imei);
+
+        if (state?.clockOffsetMin && Math.abs(diffMin) < CLOCK_MIN_OFFSET_MIN) {
+            state.clockOffsetMin = null;
+            trackerStore.saveSoon();
+        }
+
+        return;
+    }
+
+    const amostra = clockSamples.get(imei);
+
+    // O horário dos pacotes precisa avançar junto com o relógio do
+    // servidor (um relógio só deslocado faz isso; um horário velho
+    // repetido, não).
+    const andouJunto =
+        amostra &&
+        Math.abs((pacoteMs - amostra.pacoteInicial) - (agora - amostra.desde)) <= CLOCK_MAX_DRIFT_MS;
+
+    if (!amostra || amostra.offsetMin !== arredondado || !andouJunto) {
+        clockSamples.set(imei, { offsetMin: arredondado, amostras: 1, desde: agora, pacoteInicial: pacoteMs });
+        return;
+    }
+
+    amostra.amostras += 1;
+
+    if (
+        amostra.amostras < CLOCK_MIN_SAMPLES ||
+        agora - amostra.desde < CLOCK_MIN_SPAN_MS ||
+        !state ||
+        state.clockOffsetMin === arredondado
+    ) {
+        return;
+    }
+
+    state.clockOffsetMin = arredondado;
+
+    const horas = Math.abs(arredondado) / 60;
+    const sentido = arredondado > 0 ? "atrasado" : "adiantado";
+
+    emit(imei, {
+        type: "CLOCK_OFFSET",
+        title: "Relógio do rastreador errado",
+        message:
+            `Os pacotes estão chegando com o horário ${sentido} cerca de ${horas.toLocaleString("pt-BR")} h. ` +
+            "O servidor descarta essas posições como atrasadas. Confira o fuso do aparelho (SMS GMT#).",
+        ...lastKnownPosition(imei),
+        data: { offsetMinutes: arredondado },
     });
 }
 
@@ -356,7 +571,17 @@ function checkOffline() {
         const silentMs =
             Date.now() - new Date(tracker.lastSeen).getTime();
 
-        const limitMs = settings.offline.minutes * 60 * 1000;
+        // Com o heartbeat do aparelho conhecido (HBT#), não adianta
+        // avisar antes de ele ter tido a chance de mandar o próximo: em
+        // "ACC OFF" ele pode ficar até horas sem mandar nada, normalmente.
+        const expectedMs = trackerStore.getExpectedSilenceMs(tracker.imei);
+
+        const limitMs = Math.max(
+            settings.offline.minutes * 60 * 1000,
+            expectedMs ? expectedMs * OFFLINE_EXPECTED_MARGIN : 0
+        );
+
+        const limitMinutes = Math.round(limitMs / 60000);
 
         if (silentMs >= limitMs) {
             if (settings.offline.enabled && !state.offlineNotified) {
@@ -365,7 +590,7 @@ function checkOffline() {
                 emit(tracker.imei, {
                     type: "OFFLINE",
                     title: "Rastreador sem comunicação",
-                    message: `Sem comunicação há mais de ${settings.offline.minutes} minutos.`,
+                    message: `Sem comunicação há mais de ${limitMinutes} minutos.`,
                     ...positionOf(tracker.gps),
                     data: { lastSeen: tracker.lastSeen },
                 });
@@ -397,6 +622,11 @@ module.exports = {
     handleGps,
     handleDeviceStatus,
     handleAlarm,
+    handleDeviceConfig,
+    checkClock,
+
+    // usado pelo canal de comandos (bloqueio/desbloqueio)
+    emit,
 
     // exportados para testes
     isInsideWindow,

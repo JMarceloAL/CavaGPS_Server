@@ -1,7 +1,8 @@
 // auth/loginLimiter.js
 //
-// Freio contra força bruta na tela de login. Como a senha é a própria
-// API_KEY, uma tentativa ilimitada seria o ponto mais fraco do sistema.
+// Freio contra força bruta na tela de login. Com senhas escolhidas por
+// pessoas (e um admin/admin de fábrica), tentativa ilimitada seria o
+// ponto mais fraco do sistema.
 //
 // Três camadas:
 //   1. Bloqueio progressivo por IP (1min -> 5min -> 15min -> 1h).

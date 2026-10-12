@@ -104,7 +104,22 @@ function createIfNotExists(imei) {
             geofences: [],
             events: [],
             deviceStatus: {},
-            alertState: defaultAlertState()
+            alertState: defaultAlertState(),
+
+            // Configuração lida do próprio aparelho (respostas de
+            // PARAM#, TIMER#, SENALM#...) e dados do chip/fuso.
+            deviceConfig: {},
+
+            // Última torre de celular (LBS) informada.
+            lbs: null,
+
+            // Comandos enviados/na fila (tcp/commandService.js).
+            commands: [],
+
+            // Estatística dos pacotes recebidos, por protocolo e por
+            // código de alarme (página de administração).
+            protocolos: {},
+            alarmesVistos: {}
         });
     }
 
@@ -168,7 +183,22 @@ function buildSnapshot() {
                 tracker.deviceStatus,
 
             alertState:
-                tracker.alertState
+                tracker.alertState,
+
+            deviceConfig:
+                tracker.deviceConfig,
+
+            lbs:
+                tracker.lbs,
+
+            commands:
+                tracker.commands,
+
+            protocolos:
+                tracker.protocolos,
+
+            alarmesVistos:
+                tracker.alarmesVistos
         };
     });
 
@@ -260,7 +290,30 @@ function restoreFromSnapshot(snapshot) {
                 geofenceInside: {
                     ...(saved.alertState?.geofenceInside || {})
                 }
-            }
+            },
+
+            deviceConfig:
+                saved.deviceConfig || {},
+
+            lbs:
+                saved.lbs || null,
+
+            // Comando que estava "ENVIADO" quando o processo caiu não
+            // vai mais receber resposta (a conexão TCP morreu junto).
+            commands:
+                Array.isArray(saved.commands)
+                    ? saved.commands.map((command) =>
+                        command.status === "ENVIADO"
+                            ? { ...command, status: "SEM_RESPOSTA" }
+                            : command
+                    )
+                    : [],
+
+            protocolos:
+                saved.protocolos || {},
+
+            alarmesVistos:
+                saved.alarmesVistos || {}
         });
     });
 }
@@ -303,11 +356,21 @@ function setSocket(imei, socket) {
     tracker.lastSeen = new Date();
 }
 
-function disconnect(imei) {
+/**
+ * Marca o rastreador como desconectado. Com `socket`, só desconecta se
+ * for a conexão ATUAL: quando o rastreador reconecta antes de a conexão
+ * antiga fechar, o "close" atrasado da antiga não pode derrubar a nova.
+ * Retorna true se desconectou.
+ */
+function disconnect(imei, socket = null) {
     const tracker = trackers.get(imei);
 
     if (!tracker) {
-        return;
+        return false;
+    }
+
+    if (socket && tracker.socket && tracker.socket !== socket) {
+        return false;
     }
 
     tracker.online = false;
@@ -316,6 +379,8 @@ function disconnect(imei) {
 
     // Não encerramos uma rota automaticamente apenas porque
     // o TCP caiu. Isso evita criar uma rota falsa.
+
+    return true;
 }
 
 function updateGPS(imei, gps) {
@@ -1322,11 +1387,17 @@ function toPublic(tracker) {
         routes,
         events,
         alertState,
+        commands,
+        protocolos,
+        alarmesVistos,
+        deviceConfig,
         ...publicData
     } = tracker;
 
     return {
         ...publicData,
+
+        deviceConfig: publicDeviceConfig(deviceConfig),
 
         // Só o resumo das rotas (sem os pontos), pra resposta ficar
         // leve — o app consulta isso a cada 5 segundos.
@@ -1705,6 +1776,433 @@ function getAlertState(imei) {
     return tracker.alertState;
 }
 
+// =====================================================================
+// CONFIGURAÇÃO DO APARELHO, LBS E ESTATÍSTICA DE PACOTES
+// =====================================================================
+
+const MAX_HEX_ESTATISTICA = 256;
+
+/** deviceConfig como vai para a API do app (sem nada sensível). */
+function publicDeviceConfig(config) {
+    return { ...(config || {}) };
+}
+
+/**
+ * Junta o que foi lido do aparelho (ex: { vibracao: {...} }) à
+ * configuração conhecida. Cada chave ganha `atualizadoEm`. Retorna o
+ * antes e o depois (o motor de alertas compara os dois).
+ */
+function updateDeviceConfig(imei, patch, { leitura = false } = {}) {
+    const tracker = createIfNotExists(imei);
+
+    const previous = { ...(tracker.deviceConfig || {}) };
+    const next = { ...previous };
+    const agora = new Date().toISOString();
+
+    Object.entries(patch || {}).forEach(([key, value]) => {
+        if (value === undefined || value === null) {
+            return;
+        }
+
+        next[key] =
+            typeof value === "object" && !Array.isArray(value)
+                ? { ...value, atualizadoEm: agora }
+                : value;
+    });
+
+    next.atualizadoEm = agora;
+
+    // Só respostas de comando (leitura de verdade do aparelho) contam
+    // para decidir se é hora de ler a configuração de novo.
+    if (leitura) {
+        next.lidoDoAparelhoEm = agora;
+    }
+
+    tracker.deviceConfig = next;
+
+    persistence.schedule();
+
+    return { previous, current: { ...next } };
+}
+
+function getDeviceConfig(imei) {
+    const tracker = trackers.get(imei);
+
+    return tracker ? { ...(tracker.deviceConfig || {}) } : null;
+}
+
+function updateLbs(imei, lbs) {
+    if (!lbs) {
+        return;
+    }
+
+    const tracker = createIfNotExists(imei);
+
+    tracker.lbs = {
+        mcc: lbs.mcc,
+        mnc: lbs.mnc,
+        lac: lbs.lac,
+        cellId: lbs.cellId,
+        updatedAt: new Date().toISOString()
+    };
+
+    persistence.schedule();
+}
+
+/**
+ * Conta os pacotes recebidos por protocolo (inclusive os desconhecidos
+ * e os com CRC inválido), guardando o último hex de cada um.
+ */
+function registrarPacote(imei, info, { crcValido = true } = {}) {
+    if (!imei || !info?.protocolo) {
+        return;
+    }
+
+    const tracker = createIfNotExists(imei);
+
+    const atual = tracker.protocolos[info.protocolo] || {
+        protocolo: info.protocolo,
+        tipo: info.tipo,
+        total: 0,
+        crcInvalido: 0,
+        primeiroEm: new Date().toISOString()
+    };
+
+    atual.tipo = info.tipo;
+    atual.total += 1;
+    atual.ultimoEm = new Date().toISOString();
+    atual.ultimoHex = String(info.hex || "").slice(0, MAX_HEX_ESTATISTICA);
+
+    if (!crcValido) {
+        atual.crcInvalido = (atual.crcInvalido || 0) + 1;
+    }
+
+    tracker.protocolos[info.protocolo] = atual;
+
+    persistence.schedule();
+}
+
+function registrarCodigoAlarme(imei, info) {
+    if (!imei || info?.codigoAlarme === undefined) {
+        return;
+    }
+
+    const tracker = createIfNotExists(imei);
+
+    const chave =
+        "0x" + Number(info.codigoAlarme).toString(16).padStart(2, "0").toUpperCase();
+
+    const atual = tracker.alarmesVistos[chave] || {
+        codigo: chave,
+        total: 0,
+        primeiroEm: new Date().toISOString()
+    };
+
+    atual.nome = info.alarme;
+    atual.descricao = info.alarmeDescricao;
+    atual.conhecido = info.alarmeConhecido !== false;
+    atual.total += 1;
+    atual.ultimoEm = new Date().toISOString();
+    atual.ultimoHex = String(info.hex || "").slice(0, MAX_HEX_ESTATISTICA);
+
+    tracker.alarmesVistos[chave] = atual;
+
+    persistence.schedule();
+}
+
+function getPacotes(imei) {
+    const tracker = trackers.get(imei);
+
+    if (!tracker) {
+        return null;
+    }
+
+    const ordenar = (lista) =>
+        lista.sort((a, b) => String(b.ultimoEm).localeCompare(String(a.ultimoEm)));
+
+    return {
+        protocolos: ordenar(Object.values(tracker.protocolos || {}).map((item) => ({ ...item }))),
+        alarmes: ordenar(Object.values(tracker.alarmesVistos || {}).map((item) => ({ ...item })))
+    };
+}
+
+// =====================================================================
+// COMANDOS (fila e histórico — a lógica fica em tcp/commandService.js)
+// =====================================================================
+
+const MAX_COMMANDS = 100;
+
+/** Lista MUTÁVEL de comandos do rastreador (mais recente por último). */
+function getCommandList(imei) {
+    const tracker = trackers.get(imei);
+
+    if (!tracker) {
+        return null;
+    }
+
+    if (!Array.isArray(tracker.commands)) {
+        tracker.commands = [];
+    }
+
+    // Mantém o histórico curto, mas nunca descarta um que ainda está
+    // na fila ou esperando resposta.
+    while (tracker.commands.length > MAX_COMMANDS) {
+        const index = tracker.commands.findIndex(
+            (command) => !["PENDENTE", "ENVIADO"].includes(command.status)
+        );
+
+        if (index === -1) {
+            break;
+        }
+
+        tracker.commands.splice(index, 1);
+    }
+
+    return tracker.commands;
+}
+
+function saveNow() {
+    persistence.flush();
+}
+
+// =====================================================================
+// FILTROS DE POSIÇÃO, PONTOS ATRASADOS E INÍCIO DE ROTA SEM VIBRAÇÃO
+// =====================================================================
+
+// Velocidade impossível entre dois pontos seguidos = salto do GPS.
+const MAX_SALTO_KMH = 250;
+
+// Saltos abaixo disso (ruído normal do GPS) nem são avaliados.
+const MIN_SALTO_KM = 1;
+
+// Depois de N saltos seguidos, aceita: provavelmente o "salto" era o
+// ponto anterior, e sem isso ficaríamos presos a ele pra sempre.
+const MAX_SALTOS_SEGUIDOS = 3;
+
+// Ponto anterior mais velho que isso não serve de referência.
+const MAX_IDADE_REFERENCIA_MS = 10 * 60 * 1000;
+
+// Início de rota só pelo GPS (sem alarme de vibração): N pontos
+// seguidos andando e deslocamento real mínimo desde o primeiro.
+const CANDIDATO_MIN_PONTOS = 3;
+const CANDIDATO_MIN_DESLOCAMENTO_KM = 0.1; // 100 metros
+const CANDIDATO_MIN_VELOCIDADE_KMH = 5;
+const CANDIDATO_MAX_INTERVALO_MS = 3 * 60 * 1000;
+
+/** Horário do ponto (dataUTC) em ms, ou NaN. */
+function gpsTimeMs(gps) {
+    if (!gps?.dataUTC) {
+        return NaN;
+    }
+
+    return Date.parse(`${gps.dataUTC.replace(" ", "T")}Z`);
+}
+
+/**
+ * true se esse ponto implica uma velocidade impossível em relação à
+ * última posição aceita (salto do GPS).
+ */
+function isSaltoImpossivel(imei, gps) {
+    const tracker = trackers.get(imei);
+    const anterior = tracker?.gps;
+
+    if (!tracker || !anterior) {
+        return false;
+    }
+
+    const dtMs = gpsTimeMs(gps) - gpsTimeMs(anterior);
+
+    if (!Number.isFinite(dtMs) || dtMs <= 0 || dtMs > MAX_IDADE_REFERENCIA_MS) {
+        tracker.movement.saltosSeguidos = 0;
+        return false;
+    }
+
+    const km = distanceKm(
+        anterior.latitude,
+        anterior.longitude,
+        gps.latitude,
+        gps.longitude
+    );
+
+    if (km < MIN_SALTO_KM) {
+        tracker.movement.saltosSeguidos = 0;
+        return false;
+    }
+
+    const kmh = km / (dtMs / 3600000);
+
+    if (kmh <= MAX_SALTO_KMH) {
+        tracker.movement.saltosSeguidos = 0;
+        return false;
+    }
+
+    tracker.movement.saltosSeguidos = (tracker.movement.saltosSeguidos || 0) + 1;
+
+    if (tracker.movement.saltosSeguidos > MAX_SALTOS_SEGUIDOS) {
+        tracker.movement.saltosSeguidos = 0;
+        return false;
+    }
+
+    return true;
+}
+
+function recalcularDistancia(route) {
+    let total = 0;
+
+    for (let i = 1; i < route.points.length; i++) {
+        const a = route.points[i - 1];
+        const b = route.points[i];
+
+        const km = distanceKm(a.latitude, a.longitude, b.latitude, b.longitude);
+
+        // Mesmo filtro de addRoutePoint: ignora saltos absurdos.
+        if (km >= 0 && km < 5) {
+            total += km;
+        }
+    }
+
+    route.distanceKm = total;
+}
+
+function pointTimeMs(point) {
+    const valor = String(point?.timestamp || "");
+
+    return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(valor)
+        ? Date.parse(`${valor.replace(" ", "T")}Z`)
+        : Date.parse(valor);
+}
+
+/**
+ * Ponto ATRASADO (buffer do rastreador): se cair dentro da rota em
+ * andamento, entra no lugar certo (por horário) e a distância é
+ * recalculada — fecha o buraco que a falta de sinal deixou. Não mexe na
+ * posição atual nem vai para o tempo real.
+ */
+function addLatePoint(imei, gps) {
+    const tracker = trackers.get(imei);
+
+    if (!tracker?.movement.moving || !tracker.movement.routeId) {
+        return { added: false, route: null };
+    }
+
+    const route = getCurrentRoute(tracker);
+    const ms = gpsTimeMs(gps);
+
+    if (!route || !Number.isFinite(ms) || ms < Date.parse(route.startedAt)) {
+        return { added: false, route: null };
+    }
+
+    const ponto = {
+        ...cloneGPS(gps),
+        timestamp: gps.dataUTC
+    };
+
+    if (route.points.some((item) => pointTimeMs(item) === ms)) {
+        return { added: false, route };
+    }
+
+    let index = route.points.findIndex((item) => pointTimeMs(item) > ms);
+
+    if (index === -1) {
+        index = route.points.length;
+    }
+
+    route.points.splice(index, 0, ponto);
+
+    recalcularDistancia(route);
+
+    const velocidade = Number(gps.velocidade);
+
+    if (Number.isFinite(velocidade) && velocidade > route.maxSpeed) {
+        route.maxSpeed = velocidade;
+    }
+
+    persistence.schedule();
+
+    return { added: true, route, point: ponto };
+}
+
+/**
+ * Início de rota SEM alarme de vibração (ex: SENALM desligado no
+ * aparelho): acumula pontos andando e confirma quando há pontos
+ * suficientes E deslocamento real — ruído do GPS parado não anda 100 m.
+ * Retorna { confirmado, pontos }.
+ */
+function registerMovementCandidate(imei, gps) {
+    const tracker = createIfNotExists(imei);
+
+    const velocidade = Number(gps.velocidade);
+
+    if (!Number.isFinite(velocidade) || velocidade < CANDIDATO_MIN_VELOCIDADE_KMH) {
+        tracker.movement.candidato = null;
+        return { confirmado: false, pontos: [] };
+    }
+
+    const candidato = tracker.movement.candidato;
+    const ultimo = candidato?.pontos[candidato.pontos.length - 1];
+
+    if (
+        !candidato ||
+        !(gpsTimeMs(gps) - gpsTimeMs(ultimo) <= CANDIDATO_MAX_INTERVALO_MS)
+    ) {
+        tracker.movement.candidato = { pontos: [cloneGPS(gps)] };
+        return { confirmado: false, pontos: tracker.movement.candidato.pontos };
+    }
+
+    candidato.pontos.push(cloneGPS(gps));
+
+    const primeiro = candidato.pontos[0];
+
+    const deslocamento = distanceKm(
+        primeiro.latitude,
+        primeiro.longitude,
+        gps.latitude,
+        gps.longitude
+    );
+
+    const confirmado =
+        candidato.pontos.length >= CANDIDATO_MIN_PONTOS &&
+        deslocamento >= CANDIDATO_MIN_DESLOCAMENTO_KM;
+
+    const pontos = candidato.pontos;
+
+    if (confirmado) {
+        tracker.movement.candidato = null;
+    }
+
+    return { confirmado, pontos };
+}
+
+function clearMovementCandidate(imei) {
+    const tracker = trackers.get(imei);
+
+    if (tracker) {
+        tracker.movement.candidato = null;
+    }
+}
+
+/**
+ * Maior silêncio "normal" do rastreador, pelo intervalo de heartbeat
+ * lido do aparelho (HBT#). Sem o ACC ligado ele fica em "ACC OFF", em
+ * que o heartbeat pode ser de 60 a 300 MINUTOS. null = desconhecido.
+ */
+function getExpectedSilenceMs(imei) {
+    const tracker = trackers.get(imei);
+    const hbt = tracker?.deviceConfig?.hbt;
+
+    if (!hbt) {
+        return null;
+    }
+
+    const accLigado = tracker.deviceStatus?.acc === true;
+
+    const ms = accLigado
+        ? Number(hbt.accOnSeg) * 1000
+        : Number(hbt.accOffMin) * 60 * 1000;
+
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
 function saveSoon() {
     persistence.schedule();
 }
@@ -1766,5 +2264,23 @@ module.exports = {
 
     updateDeviceStatus,
     getDeviceStatus,
-    getAlertState
+    getAlertState,
+
+    updateDeviceConfig,
+    getDeviceConfig,
+    updateLbs,
+
+    registrarPacote,
+    registrarCodigoAlarme,
+    getPacotes,
+
+    getCommandList,
+    saveNow,
+
+    gpsTimeMs,
+    isSaltoImpossivel,
+    addLatePoint,
+    registerMovementCandidate,
+    clearMovementCandidate,
+    getExpectedSilenceMs
 };

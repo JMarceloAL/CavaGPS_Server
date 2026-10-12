@@ -101,7 +101,7 @@ function remover(sessao) {
 /**
  * Cria uma sessão nova e devolve os dois segredos.
  */
-function criar({ usuario, ip, userAgent }) {
+function criar({ usuario, perfil, ip, userAgent }) {
     limpar();
 
     // Se estourou o teto, derruba a sessão mais antiga em vez de
@@ -124,6 +124,7 @@ function criar({ usuario, ip, userAgent }) {
         token: gerarSegredo(),
         gateToken: gerarSegredo(),
         usuario,
+        perfil: perfil || "usuario",
         ip: ip || null,
         uaHash: impressaoDigital(userAgent),
         criadaEm: agora,

@@ -4,3 +4,9 @@ node_modules/
 .env.*
 .DS_Store
 npm-debug.log*
+data/users.json
+data/users.json.tmp
+
+# Log bruto e histórico de posições: crescem todo dia
+data/raw/
+data/positions/

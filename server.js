@@ -13,6 +13,7 @@ const createTcpServer = require("./tcp/tcpServer");
 const createApiServer = require("./api/apiServer");
 const createWsServer = require("./realtime/wsServer");
 const trackerStore = require("./data/trackerStore");
+const userStore = require("./auth/userStore");
 
 const TCP_PORT = process.env.TCP_PORT || 5000;
 const HTTP_PORT = process.env.HTTP_PORT || 3000;
@@ -35,6 +36,16 @@ const realtime = createWsServer(httpServer);
 // em tempo real para os clientes WebSocket conectados.
 createTcpServer(TCP_PORT, realtime);
 
-httpServer.listen(HTTP_PORT, () => {
-    console.log(`API HTTP + WebSocket na porta ${HTTP_PORT} (ws em /ws)`);
-});
+// 👤 Usuários do monitor (cria admin/admin se ainda não houver nenhum)
+// antes de abrir a porta HTTP, para o login já nascer funcionando.
+userStore
+    .initialize()
+    .then(() => {
+        httpServer.listen(HTTP_PORT, () => {
+            console.log(`API HTTP + WebSocket na porta ${HTTP_PORT} (ws em /ws)`);
+        });
+    })
+    .catch((error) => {
+        console.error("[auth] Falha ao iniciar os usuários:", error.message);
+        process.exit(1);
+    });

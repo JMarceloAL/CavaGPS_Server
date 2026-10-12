@@ -1,1013 +1,267 @@
 // tcp/tcpServer.js
+//
+// Conexão TCP com os rastreadores (porta TCP_PORT).
+//
+// Para cada conexão:
+//   1. tcp/frameDecoder.js separa o fluxo em pacotes inteiros (vários
+//      pacotes grudados num "data" ou um pacote partido em dois) e
+//      confere o CRC;
+//   2. cada pacote vai para o log bruto (data/raw) e para o parser.js;
+//   3. o pacote decodificado vai para o handler do seu tipo, em
+//      tcp/handlers/.
+//
+// Pacotes com CRC inválido são descartados (GT06_IGNORAR_CRC=1 desliga a
+// conferência). Pacotes de tipo desconhecido não são mais jogados fora
+// em silêncio: aparecem no log, no terminal e na estatística da página
+// de administração.
 
 const net = require("net");
 
-const parsePacket =
-    require("../parser");
+const parsePacket = require("../parser");
+const FrameDecoder = require("./frameDecoder");
 
-const trackerStore =
-    require("../data/trackerStore");
+const trackerStore = require("../data/trackerStore");
+const rawLog = require("../data/rawLog");
+const positionStore = require("../data/positionStore");
+const alertEngine = require("../alerts/alertEngine");
+const commandService = require("./commandService");
 
-const alertEngine =
-    require("../alerts/alertEngine");
+const { criarLog, formatarInfoParaTerminal } = require("./log");
 
+const handleLogin = require("./handlers/login");
+const handleGps = require("./handlers/gps");
+const handleHeartbeat = require("./handlers/heartbeat");
+const handleAlarm = require("./handlers/alarm");
 const {
-    buildAck
-} = require("../utils/response");
+    handleCommandReply,
+    handleInformation,
+    handleTimeRequest,
+    handleUnmapped,
+} = require("./handlers/others");
+
+const IGNORAR_CRC = process.env.GT06_IGNORAR_CRC === "1";
+
+// Keepalive do TCP: detecta conexão morta (rastreador perdeu sinal sem
+// fechar a conexão) sem depender do heartbeat do aparelho, que em "ACC
+// OFF" pode demorar horas.
+const KEEPALIVE_MS = 60 * 1000;
+
+// Timeout por inatividade só quando o intervalo de heartbeat do aparelho
+// é conhecido (HBT#): 2,5× esse intervalo, no mínimo 15 minutos.
+const TIMEOUT_MARGEM = 2.5;
+const TIMEOUT_MINIMO_MS = 15 * 60 * 1000;
+
+const HANDLERS = {
+    LOGIN: handleLogin,
+    GPS: handleGps,
+    HEARTBEAT: handleHeartbeat,
+    ALARME: handleAlarm,
+    RESPOSTA_COMANDO: handleCommandReply,
+    INFORMACAO: handleInformation,
+    PEDIDO_HORA: handleTimeRequest,
+    EVENTO: handleUnmapped,
+    DESCONHECIDO: handleUnmapped,
+};
 
 function createTcpServer(
     port,
     realtime
 ) {
+    const log = criarLog(realtime);
+
     // Motor de alertas (velocidade, ignição, cercas, sem
     // comunicação, corte de alimentação) usa o WebSocket pra avisar
     // o app na hora.
     alertEngine.attachRealtime(realtime);
     alertEngine.startOfflineMonitor();
 
-    const server =
-        net.createServer(
-            (socket) => {
-                let imeiAtual = null;
+    commandService.attachRealtime(realtime);
+    commandService.iniciar();
 
-                console.log(
-                    "Cliente conectado:",
-                    socket.remoteAddress
+    rawLog.iniciarLimpeza();
+    positionStore.iniciarLimpeza();
+
+    const server = net.createServer((socket) => {
+        const conexao = {
+            socket,
+            ip: socket.remoteAddress,
+            imei: null,
+            decoder: new FrameDecoder(),
+        };
+
+        socket.setKeepAlive(true, KEEPALIVE_MS);
+        socket.setNoDelay(true);
+
+        log.info("Cliente conectado:", String(conexao.ip));
+
+        const ctx = {
+            conexao,
+            realtime,
+            log,
+
+            /** Envia ao rastreador e registra no log bruto. */
+            enviar(buffer, nota) {
+                if (socket.destroyed) {
+                    return;
+                }
+
+                socket.write(buffer);
+
+                rawLog.registrar({
+                    imei: conexao.imei,
+                    ip: conexao.ip,
+                    direcao: "TX",
+                    buffer,
+                    nota,
+                });
+            },
+
+            atualizarTimeout() {
+                const esperado = conexao.imei
+                    ? trackerStore.getExpectedSilenceMs(conexao.imei)
+                    : null;
+
+                socket.setTimeout(
+                    esperado
+                        ? Math.max(TIMEOUT_MINIMO_MS, esperado * TIMEOUT_MARGEM)
+                        : 0
                 );
-
-                realtime?.broadcastTerminal(
-                    `Cliente conectado: ${socket.remoteAddress}`
-                );
-
-                socket.on(
-                    "data",
-                    (data) => {
-                        let info;
-
-                        // =====================================================
-                        // FILTRO INICIAL
-                        // =====================================================
-
-                        if (
-                            data.length < 2 ||
-                            !(
-                                (
-                                    data[0] ===
-                                    0x78 &&
-                                    data[1] ===
-                                    0x78
-                                ) ||
-                                (
-                                    data[0] ===
-                                    0x79 &&
-                                    data[1] ===
-                                    0x79
-                                )
-                            )
-                        ) {
-                            return;
-                        }
-
-                        // =====================================================
-                        // PARSER
-                        // =====================================================
-
-                        try {
-                            info =
-                                parsePacket(
-                                    data
-                                );
-                        } catch (
-                        err
-                        ) {
-                            console.error(
-                                "Erro ao interpretar pacote:",
-                                err.message
-                            );
-
-                            realtime?.broadcastTerminal(
-                                `Erro ao interpretar pacote: ${err.message}`
-                            );
-
-                            return;
-                        }
-
-                        // =====================================================
-                        // TIPOS PERMITIDOS
-                        // =====================================================
-
-                        const tiposPermitidos =
-                            [
-                                "LOGIN",
-                                "GPS",
-                                "HEARTBEAT",
-                                "ALARME",
-                                "EVENTO"
-                            ];
-
-                        if (
-                            !tiposPermitidos.includes(
-                                info.tipo
-                            )
-                        ) {
-                            return;
-                        }
-
-                        // =====================================================
-                        // TERMINAL
-                        // =====================================================
-
-                        const pacoteHex =
-                            data
-                                .toString(
-                                    "hex"
-                                )
-                                .toUpperCase();
-
-                        console.log("");
-
-                        console.log(
-                            "========== PACOTE =========="
-                        );
-
-                        console.log(
-                            "Tipo:",
-                            info.tipo
-                        );
-
-                        console.log(
-                            "Protocolo:",
-                            info.protocolo
-                        );
-
-                        console.log(
-                            "Tamanho:",
-                            data.length
-                        );
-
-                        console.log(
-                            "============================"
-                        );
-
-                        realtime?.broadcastTerminal(
-                            "========== PACOTE =========="
-                        );
-
-                        realtime?.broadcastTerminal(
-                            `Tipo: ${info.tipo}`
-                        );
-
-                        realtime?.broadcastTerminal(
-                            `Protocolo: ${info.protocolo}`
-                        );
-
-                        realtime?.broadcastTerminal(
-                            `Tamanho: ${data.length}`
-                        );
-
-                        console.log(
-                            "HEX:"
-                        );
-
-                        console.log(
-                            pacoteHex
-                        );
-
-                        realtime?.broadcastTerminal(
-                            `HEX: ${pacoteHex}`
-                        );
-
-                        console.log("");
-
-                        const infoTerminal =
-                            formatarInfoParaTerminal(
-                                info
-                            );
-
-                        console.log(
-                            infoTerminal
-                        );
-
-                        realtime?.broadcastTerminal(
-                            infoTerminal
-                        );
-
-                        // =====================================================
-                        // TRATAMENTO
-                        // =====================================================
-
-                        switch (
-                        info.tipo
-                        ) {
-                            // =================================================
-                            // LOGIN
-                            // =================================================
-
-                            case "LOGIN":
-                                imeiAtual =
-                                    info.imei;
-
-                                trackerStore.setSocket(
-                                    imeiAtual,
-                                    socket
-                                );
-
-                                socket.write(
-                                    buildAck(
-                                        0x01,
-                                        info.serial
-                                    )
-                                );
-
-                                console.log(
-                                    "LOGIN aceito. IMEI:",
-                                    imeiAtual
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    `LOGIN aceito. IMEI: ${imeiAtual}`
-                                );
-
-                                break;
-
-                            // =================================================
-                            // GPS
-                            // =================================================
-
-                            case "GPS":
-                                if (
-                                    !imeiAtual
-                                ) {
-                                    console.warn(
-                                        "Pacote GPS recebido antes do LOGIN."
-                                    );
-
-                                    break;
-                                }
-
-                                const gps =
-                                {
-                                    latitude:
-                                        info.latitude,
-
-                                    longitude:
-                                        info.longitude,
-
-                                    velocidade:
-                                        info.velocidade,
-
-                                    satelites:
-                                        info.satelites,
-
-                                    curso:
-                                        info.curso,
-
-                                    gpsValido:
-                                        info.gpsValido,
-
-                                    data:
-                                        info.data,
-
-                                    dataUTC:
-                                        info.dataUTC
-                                };
-
-                                // ---------------------------------------------
-                                // Pacote atrasado? (reenvio de buffer)
-                                // ---------------------------------------------
-                                //
-                                // Descarta pacotes antigos demais (buffer
-                                // do rastreador) ou fora de ordem (mais
-                                // antigos que a última posição aceita):
-                                // não atualizam a posição, não vão pro app
-                                // e não disparam rota/parada.
-                                //
-
-                                const pacoteAtrasado =
-                                    trackerStore.isEventoAtrasado(
-                                        gps.dataUTC
-                                    ) ||
-                                    trackerStore.isAnteriorAUltimaPosicao(
-                                        imeiAtual,
-                                        gps.dataUTC
-                                    );
-
-                                if (pacoteAtrasado) {
-                                    trackerStore.touch(
-                                        imeiAtual
-                                    );
-
-                                    console.log(
-                                        "📼 Pacote GPS atrasado descartado:",
-                                        gps.dataUTC
-                                    );
-
-                                    realtime?.broadcastTerminal(
-                                        `📼 Pacote GPS atrasado descartado: ${gps.dataUTC}`
-                                    );
-
-                                    break;
-                                }
-
-                                // ---------------------------------------------
-                                // GPS sem fix válido? (sem satélite)
-                                // ---------------------------------------------
-                                //
-                                // Coordenadas sem fix são velhas ou zeradas:
-                                // não viram a posição atual nem ponto de rota.
-                                //
-
-                                if (
-                                    !trackerStore.isValidFix(
-                                        gps
-                                    )
-                                ) {
-                                    trackerStore.touch(
-                                        imeiAtual
-                                    );
-
-                                    console.log(
-                                        "🛰️ GPS sem fix válido ignorado:",
-                                        gps.dataUTC
-                                    );
-
-                                    realtime?.broadcastTerminal(
-                                        `🛰️ GPS sem fix válido ignorado: ${gps.dataUTC}`
-                                    );
-
-                                    break;
-                                }
-
-                                // ---------------------------------------------
-                                // Atualiza última posição
-                                // ---------------------------------------------
-
-                                trackerStore.updateGPS(
-                                    imeiAtual,
-                                    gps
-                                );
-
-                                // Alertas de velocidade e de cercas.
-                                alertEngine.handleGps(
-                                    imeiAtual,
-                                    gps
-                                );
-
-                                // ---------------------------------------------
-                                // Envia localização em tempo real
-                                // ---------------------------------------------
-
-                                realtime?.broadcastLocation(
-                                    imeiAtual,
-                                    gps
-                                );
-
-                                // ---------------------------------------------
-                                // Verifica velocidade
-                                // ---------------------------------------------
-
-                                const velocidade =
-                                    Number(
-                                        gps.velocidade
-                                    );
-
-                                const estaMovendo =
-                                    trackerStore.isMovingSpeed(
-                                        velocidade
-                                    );
-
-                                const tracker =
-                                    trackerStore.getTracker(
-                                        imeiAtual
-                                    );
-
-                                // ---------------------------------------------
-                                // MOVIMENTO
-                                // ---------------------------------------------
-
-                                if (
-                                    estaMovendo
-                                ) {
-                                    // Movimento real detectado — cancela
-                                    // qualquer confirmação de "ficou
-                                    // parado" em andamento, mesmo que
-                                    // isso ainda não abra uma rota (ex:
-                                    // sem alarme de vibração confirmando).
-                                    trackerStore.clearIdleTimer(
-                                        imeiAtual
-                                    );
-
-                                    // Se ainda não estava em uma rota,
-                                    // só começa agora se esse movimento
-                                    // foi "confirmado" por um alarme de
-                                    // vibração recente. Velocidade de
-                                    // GPS sozinha (sem alarme) NÃO abre
-                                    // rota — evita rotas falsas por
-                                    // ruído de GPS com o veículo parado.
-                                    if (
-                                        !tracker
-                                            .movement
-                                            .moving
-                                    ) {
-                                        if (
-                                            trackerStore.hasValidAlarmPending(
-                                                imeiAtual
-                                            )
-                                        ) {
-                                            const resultado =
-                                                trackerStore.startRoute(
-                                                    imeiAtual,
-                                                    gps,
-                                                    "ALARM_AND_SPEED"
-                                                );
-
-                                            if (
-                                                resultado.started
-                                            ) {
-                                                console.log(
-                                                    "🚗 ROTA INICIADA:",
-                                                    resultado
-                                                        .route
-                                                        .id
-                                                );
-
-                                                realtime?.broadcastTerminal(
-                                                    `🚗 ROTA INICIADA: ${resultado.route.id}`
-                                                );
-
-                                                realtime?.broadcastRouteStarted(
-                                                    imeiAtual,
-                                                    resultado.route
-                                                );
-
-                                                realtime?.broadcastMovement(
-                                                    imeiAtual,
-                                                    true,
-                                                    resultado
-                                                        .route
-                                                        .id
-                                                );
-                                            }
-                                        } else {
-                                            console.log(
-                                                "Velocidade detectada sem alarme de vibração prévio — rota não iniciada."
-                                            );
-
-                                            realtime?.broadcastTerminal(
-                                                "Velocidade detectada sem alarme de vibração prévio — rota não iniciada."
-                                            );
-                                        }
-                                    }
-
-                                    // Adiciona ponto à rota (só tem
-                                    // efeito se já estiver em uma rota
-                                    // ativa — se a rota não foi aberta
-                                    // acima, isso é um no-op).
-                                    const pontoResultado =
-                                        trackerStore.addRoutePoint(
-                                            imeiAtual,
-                                            gps
-                                        );
-
-                                    if (
-                                        pontoResultado.added
-                                    ) {
-                                        realtime?.broadcastRoutePoint(
-                                            imeiAtual,
-
-                                            pontoResultado
-                                                .route
-                                                .id,
-
-                                            pontoResultado
-                                                .point
-                                        );
-                                    }
-                                }
-
-                                // ---------------------------------------------
-                                // VELOCIDADE ZERO
-                                // ---------------------------------------------
-
-                                else {
-                                    if (
-                                        tracker
-                                            ?.movement
-                                            .moving
-                                    ) {
-                                        // Estava em rota e parou: fluxo
-                                        // existente (finaliza a rota e
-                                        // salva a localização parada).
-                                        trackerStore.registerPossibleStop(
-                                            imeiAtual,
-                                            gps,
-
-                                            (
-                                                stoppedLocation,
-                                                route
-                                            ) => {
-                                                console.log(
-                                                    "🛑 ROTA FINALIZADA:",
-                                                    route.id
-                                                );
-
-                                                realtime?.broadcastTerminal(
-                                                    `🛑 ROTA FINALIZADA: ${route.id}`
-                                                );
-
-                                                realtime?.broadcastRouteFinished(
-                                                    imeiAtual,
-                                                    route
-                                                );
-
-                                                realtime?.broadcastStoppedLocation(
-                                                    imeiAtual,
-                                                    stoppedLocation
-                                                );
-
-                                                realtime?.broadcastMovement(
-                                                    imeiAtual,
-                                                    false,
-                                                    null
-                                                );
-                                            }
-                                        );
-                                    } else {
-                                        // Simplesmente ficou parado (não
-                                        // estava em rota): confirma após
-                                        // 5 minutos parado e salva a
-                                        // localização (deduplicada, se
-                                        // for o mesmo lugar de antes).
-                                        trackerStore.registerIdleStop(
-                                            imeiAtual,
-                                            gps,
-
-                                            (stoppedLocation) => {
-                                                console.log(
-                                                    "📍 LOCALIZAÇÃO PARADA REGISTRADA:",
-                                                    stoppedLocation.id
-                                                );
-
-                                                realtime?.broadcastTerminal(
-                                                    `📍 Localização parada registrada: ${stoppedLocation.latitude}, ${stoppedLocation.longitude}`
-                                                );
-
-                                                realtime?.broadcastStoppedLocation(
-                                                    imeiAtual,
-                                                    stoppedLocation
-                                                );
-                                            }
-                                        );
-                                    }
-                                }
-
-                                break;
-
-                            // =================================================
-                            // HEARTBEAT
-                            // =================================================
-
-                            case "HEARTBEAT":
-                                if (
-                                    imeiAtual
-                                ) {
-                                    const heartbeat =
-                                    {
-                                        status:
-                                            info.status,
-
-                                        serial:
-                                            info.serial
-                                                ? info.serial
-                                                    .toString(
-                                                        "hex"
-                                                    )
-                                                    .toUpperCase()
-                                                : null
-                                    };
-
-                                    trackerStore.updateHeartbeat(
-                                        imeiAtual,
-                                        heartbeat
-                                    );
-
-                                    // Ignição, alimentação, relé,
-                                    // tensão e GSM (+ alertas).
-                                    alertEngine.handleDeviceStatus(
-                                        imeiAtual,
-                                        info.terminal,
-                                        {
-                                            voltageLevel:
-                                                info.nivelVoltagem,
-
-                                            gsmLevel:
-                                                info.nivelGsm
-                                        }
-                                    );
-
-                                    realtime?.broadcastStatus(
-                                        imeiAtual,
-                                        {
-                                            ...heartbeat,
-
-                                            deviceStatus:
-                                                trackerStore.getDeviceStatus(
-                                                    imeiAtual
-                                                )
-                                        }
-                                    );
-                                }
-
-                                socket.write(
-                                    buildAck(
-                                        0x13,
-                                        info.serial
-                                    )
-                                );
-
-                                console.log(
-                                    "ACK HEARTBEAT enviado."
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    "ACK HEARTBEAT enviado."
-                                );
-
-                                break;
-
-                            // =================================================
-                            // ALARME / 0x16
-                            // =================================================
-
-                            case "ALARME":
-                                console.log(
-                                    "🚨 PACOTE ALARME RECEBIDO."
-                                );
-
-                                console.log(
-                                    "IMEI:",
-                                    imeiAtual
-                                );
-
-                                console.log(
-                                    "Alarme:",
-                                    info.alarmeDescricao
-                                );
-
-                                console.log(
-                                    "Data:",
-                                    info.data
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    "🚨 PACOTE ALARME RECEBIDO."
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    `IMEI: ${imeiAtual}`
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    `Alarme: ${info.alarmeDescricao}`
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    `Data: ${info.data}`
-                                );
-
-                                // ---------------------------------------------
-                                // Registra alarme no servidor
-                                // ---------------------------------------------
-                                //
-                                // Se for um alarme atrasado (buffer), não
-                                // registramos como "pendente" — ele não deve
-                                // ser usado pra confirmar movimento agora,
-                                // nem abrir rota abaixo.
-                                //
-
-                                const alarmeAtrasado =
-                                    trackerStore.isEventoAtrasado(
-                                        info.dataUTC
-                                    );
-
-                                if (alarmeAtrasado) {
-                                    console.log(
-                                        "📼 Pacote ALARME atrasado descartado:",
-                                        info.dataUTC
-                                    );
-
-                                    realtime?.broadcastTerminal(
-                                        `📼 Pacote ALARME atrasado descartado: ${info.dataUTC}`
-                                    );
-                                }
-
-                                if (
-                                    imeiAtual &&
-                                    !alarmeAtrasado
-                                ) {
-                                    trackerStore.registerAlarm(
-                                        imeiAtual,
-                                        info
-                                    );
-
-                                    // Histórico de alarmes + alerta de
-                                    // corte de alimentação.
-                                    alertEngine.handleAlarm(
-                                        imeiAtual,
-                                        info
-                                    );
-                                }
-
-                                // ---------------------------------------------
-                                // Envia alarme para o app
-                                // (alarme atrasado não vai pro app)
-                                // ---------------------------------------------
-
-                                if (
-                                    imeiAtual &&
-                                    !alarmeAtrasado
-                                ) {
-                                    realtime?.broadcastAlarm(
-                                        imeiAtual,
-                                        info
-                                    );
-                                }
-
-                                // ---------------------------------------------
-                                // Se o próprio alarme já possui velocidade
-                                // suficiente, podemos iniciar a rota.
-                                // (Pulado se o alarme for atrasado — não
-                                // representa movimento acontecendo agora.)
-                                // ---------------------------------------------
-
-                                if (
-                                    imeiAtual &&
-                                    !alarmeAtrasado
-                                ) {
-                                    const velocidadeAlarme =
-                                        Number(
-                                            info.velocidade
-                                        );
-
-                                    if (
-                                        trackerStore.isValidFix(
-                                            info
-                                        ) &&
-                                        trackerStore.isMovingSpeed(
-                                            velocidadeAlarme
-                                        )
-                                    ) {
-                                        const gpsAlarme =
-                                        {
-                                            latitude:
-                                                info.latitude,
-
-                                            longitude:
-                                                info.longitude,
-
-                                            velocidade:
-                                                info.velocidade,
-
-                                            satelites:
-                                                info.satelites,
-
-                                            curso:
-                                                info.curso,
-
-                                            gpsValido:
-                                                info.gpsValido,
-
-                                            data:
-                                                info.data,
-
-                                            dataUTC:
-                                                info.dataUTC
-                                        };
-
-                                        const resultado =
-                                            trackerStore.startRoute(
-                                                imeiAtual,
-                                                gpsAlarme,
-                                                "ALARM"
-                                            );
-
-                                        if (
-                                            resultado.started
-                                        ) {
-                                            realtime?.broadcastRouteStarted(
-                                                imeiAtual,
-                                                resultado.route
-                                            );
-
-                                            realtime?.broadcastMovement(
-                                                imeiAtual,
-                                                true,
-                                                resultado
-                                                    .route
-                                                    .id
-                                            );
-
-                                            realtime?.broadcastTerminal(
-                                                `🚗 Movimento detectado pelo alarme: rota ${resultado.route.id}`
-                                            );
-                                        }
-                                    }
-                                }
-
-                                // ---------------------------------------------
-                                // ACK DO ALARME
-                                // ---------------------------------------------
-
-                                socket.write(
-                                    buildAck(
-                                        0x16,
-                                        info.serial
-                                    )
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    "ACK ALARME enviado."
-                                );
-
-                                break;
-
-                            // =================================================
-                            // EVENTO
-                            // =================================================
-
-                            case "EVENTO":
-                                console.log(
-                                    "Pacote EVENTO recebido."
-                                );
-
-                                realtime?.broadcastTerminal(
-                                    "Pacote EVENTO recebido."
-                                );
-
-                                break;
-                        }
-                    }
-                );
-
-                // =========================================================
-                // DESCONEXÃO
-                // =========================================================
-
-                socket.on(
-                    "close",
-                    () => {
-                        console.log(
-                            "Cliente desconectado:",
-                            socket.remoteAddress
-                        );
-
-                        realtime?.broadcastTerminal(
-                            `Cliente desconectado: ${socket.remoteAddress}`
-                        );
-
-                        if (
-                            imeiAtual
-                        ) {
-                            trackerStore.disconnect(
-                                imeiAtual
-                            );
-
-                            realtime?.broadcastOffline(
-                                imeiAtual
-                            );
-                        }
-                    }
-                );
-
-                // =========================================================
-                // ERRO
-                // =========================================================
-
-                socket.on(
-                    "error",
-                    (err) => {
-                        console.error(
-                            "Erro no socket:",
-                            err.message
-                        );
-
-                        realtime?.broadcastTerminal(
-                            `Erro no socket: ${err.message}`
-                        );
-                    }
-                );
+            },
+        };
+
+        socket.on("data", (chunk) => {
+            const { pacotes, descartados } = conexao.decoder.push(chunk);
+
+            for (const lixo of descartados) {
+                rawLog.registrar({
+                    imei: conexao.imei,
+                    ip: conexao.ip,
+                    direcao: "RX",
+                    buffer: lixo,
+                    nota: "DESCARTADO (não forma pacote)",
+                });
+
+                log.aviso(`Bytes descartados (não formam pacote GT06): ${lixo.length}`);
             }
-        );
+
+            if (pacotes.length > 1) {
+                log.info(`📦 ${pacotes.length} pacotes chegaram juntos.`);
+            }
+
+            for (const { frame, crcValido } of pacotes) {
+                processarPacote(frame, crcValido, ctx);
+            }
+        });
+
+        // =========================================================
+        // DESCONEXÃO
+        // =========================================================
+
+        socket.on("close", () => {
+            log.info("Cliente desconectado:", String(conexao.ip));
+
+            if (!conexao.imei) {
+                return;
+            }
+
+            // Só marca offline se esta ainda for a conexão atual do
+            // rastreador (ele pode ter reconectado antes de esta fechar).
+            if (trackerStore.disconnect(conexao.imei, socket)) {
+                realtime?.broadcastOffline(conexao.imei);
+            }
+        });
+
+        socket.on("timeout", () => {
+            log.aviso(`Conexão sem dados há muito tempo, encerrando: ${conexao.imei || conexao.ip}`);
+            socket.destroy();
+        });
+
+        // =========================================================
+        // ERRO
+        // =========================================================
+
+        socket.on("error", (err) => {
+            log.erro("Erro no socket:", err.message);
+        });
+    });
 
     // =============================================================
     // SERVIDOR TCP
     // =============================================================
 
-    server.listen(
-        port,
-        () => {
-            console.log(
-                `Servidor TCP ouvindo na porta ${port}`
-            );
-
-            realtime?.broadcastTerminal(
-                `Servidor TCP ouvindo na porta ${port}`
-            );
-        }
-    );
+    server.listen(port, () => {
+        log.info(`Servidor TCP ouvindo na porta ${port}`);
+    });
 
     return server;
 }
 
 // =============================================================
-// FORMATA OBJETO
+// UM PACOTE
 // =============================================================
 
-function formatarInfoParaTerminal(
-    info
-) {
-    const linhas = ["{"];
+function processarPacote(frame, crcValido, ctx) {
+    const { conexao, log } = ctx;
 
-    const entradas =
-        Object.entries(info);
+    let info;
 
-    entradas.forEach(
-        (
-            [chave, valor],
-            index
-        ) => {
-            let valorFormatado;
+    try {
+        info = parsePacket(frame);
+    } catch (err) {
+        rawLog.registrar({
+            imei: conexao.imei,
+            ip: conexao.ip,
+            direcao: "RX",
+            buffer: frame,
+            nota: `ERRO ${err.message}`,
+        });
 
-            if (
-                Buffer.isBuffer(
-                    valor
-                )
-            ) {
-                valorFormatado =
-                    `<Buffer ${valor
-                        .toString("hex")
-                        .match(
-                            /.{1,2}/g
-                        )
-                        ?.join(" ") || ""
-                    }>`;
-            } else if (
-                typeof valor ===
-                "string"
-            ) {
-                valorFormatado =
-                    `'${valor}'`;
-            } else if (
-                typeof valor ===
-                "number"
-            ) {
-                valorFormatado =
-                    String(valor);
-            } else if (
-                typeof valor ===
-                "boolean"
-            ) {
-                valorFormatado =
-                    String(valor);
-            } else if (
-                valor === null
-            ) {
-                valorFormatado =
-                    "null";
-            } else if (
-                valor === undefined
-            ) {
-                valorFormatado =
-                    "undefined";
-            } else {
-                try {
-                    valorFormatado =
-                        JSON.stringify(
-                            valor
-                        );
-                } catch {
-                    valorFormatado =
-                        String(valor);
-                }
-            }
+        log.erro("Erro ao interpretar pacote:", err.message);
 
-            const virgula =
-                index <
-                    entradas.length - 1
-                    ? ","
-                    : "";
+        return;
+    }
 
-            linhas.push(
-                `  ${chave}: ${valorFormatado}${virgula}`
-            );
-        }
-    );
+    rawLog.registrar({
+        imei: conexao.imei || info.imei,
+        ip: conexao.ip,
+        direcao: "RX",
+        buffer: frame,
+        nota: `${info.tipo} ${info.protocolo}${crcValido ? "" : " CRC_INVALIDO"}`,
+    });
 
-    linhas.push("}");
+    trackerStore.registrarPacote(conexao.imei || info.imei, info, { crcValido });
 
-    return linhas.join(
-        "\n"
-    );
+    // =====================================================
+    // TERMINAL
+    // =====================================================
+
+    log.info("");
+    log.info("========== PACOTE ==========");
+    log.info(`Tipo: ${info.tipo}`);
+    log.info(`Protocolo: ${info.protocolo}`);
+    log.info(`Tamanho: ${frame.length}`);
+    log.info("============================");
+    log.info(`HEX: ${frame.toString("hex").toUpperCase()}`);
+    log.info(formatarInfoParaTerminal(info));
+
+    if (!crcValido && !IGNORAR_CRC) {
+        log.aviso(`⚠️ CRC inválido — pacote ${info.tipo} descartado.`);
+        return;
+    }
+
+    // Qualquer pacote válido prova que o rastreador está vivo.
+    if (conexao.imei) {
+        trackerStore.touch(conexao.imei);
+    }
+
+    const handler = HANDLERS[info.tipo] || handleUnmapped;
+
+    try {
+        handler(info, ctx);
+    } catch (err) {
+        log.erro(`Erro ao tratar pacote ${info.tipo}:`, err.message);
+        console.error(err);
+    }
 }
 
 module.exports =
