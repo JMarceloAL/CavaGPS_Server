@@ -120,22 +120,32 @@ function resolverIp(req) {
         return normalizarIp(req.ip);
     }
 
+    const remoto = normalizarIp(
+        (req.socket && req.socket.remoteAddress) || "desconhecido"
+    );
+
     // Caminho cru (upgrade do WebSocket): só olhamos X-Forwarded-For
     // na mão se o operador declarou explicitamente que confia num
-    // proxy à frente (TRUST_PROXY no .env). Sem isso, o cabeçalho é
-    // dado do próprio cliente e não vale nada como identificação.
-    if (TRUST_PROXY_LIGADO) {
+    // proxy à frente (TRUST_PROXY no .env) E a conexão veio desse
+    // proxy — um proxy reverso na própria máquina (loopback). Conexão
+    // direta na porta HTTP (vinda da internet ou da rede) manda o
+    // cabeçalho que quiser: aceitá-lo deixaria qualquer um se passar
+    // por um IP da rede interna.
+    //
+    // Vale o ÚLTIMO endereço da lista: é o que o proxy acrescentou;
+    // os anteriores vieram do próprio cliente.
+    if (TRUST_PROXY_LIGADO && ehLoopback(remoto)) {
         const cabecalho =
             req.headers && req.headers["x-forwarded-for"];
 
         if (typeof cabecalho === "string" && cabecalho.trim()) {
-            return normalizarIp(cabecalho.split(",")[0].trim());
+            const enderecos = cabecalho.split(",");
+
+            return normalizarIp(enderecos[enderecos.length - 1].trim());
         }
     }
 
-    return normalizarIp(
-        (req.socket && req.socket.remoteAddress) || "desconhecido"
-    );
+    return remoto;
 }
 
 function contextoDoPedido(req) {

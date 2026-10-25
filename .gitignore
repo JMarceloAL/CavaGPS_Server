@@ -10,3 +10,12 @@ data/users.json.tmp
 # Log bruto e histórico de posições: crescem todo dia
 data/raw/
 data/positions/
+
+# Estado dos rastreadores e histórico de rotas: IMEI, posições e rotas
+# reais do dono do servidor. Nunca vão para o repositório.
+data/store.json
+data/store.json.*
+data/history/
+
+# Cópias de segurança feitas à mão
+*.bak*
