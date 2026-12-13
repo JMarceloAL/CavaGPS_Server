@@ -34,7 +34,7 @@ function serial(n) {
     return buffer;
 }
 
-function blocoGps({ ano = 26, mes = 10, dia = 12, hora = 12, min = 0, seg = 0, lat = 15.88, lon = 48.09, vel = 40, curso = 90, valido = true } = {}) {
+function blocoGps({ ano = 26, mes = 10, dia = 12, hora = 12, min = 0, seg = 0, lat = 15.79, lon = 47.88, vel = 40, curso = 90, valido = true } = {}) {
     const b = Buffer.alloc(18);
     b.set([ano, mes, dia, hora, min, seg], 0);
     b[6] = 0xC0 | 9;

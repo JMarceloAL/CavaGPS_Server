@@ -235,7 +235,7 @@ function montarComando(id, parametros = {}) {
 //   STATUS#   -> Only battery:3.84V;GPRS:Link Up;NW Signal Level:strong;PPP_STATE:1;
 //                GPS+BD:OFF;ACC:OFF;Defense:ON;PWRMD:2;
 //   POWERALM# -> PowerAlm:ON,1,5,10;
-//   MOVING#   -> Moving Switch:ON; Lat:S15.88; Lon:W48.09;Radius:100m;Alarm Type:0;
+//   MOVING#   -> Moving Switch:ON; Lat:S15.79; Lon:W47.88;Radius:100m;Alarm Type:0;
 //   RELAY#    -> RELAY : RESUME ,state:0
 //
 // Os formatos do manual (Battery:4.23V;GSMSignal Level:25;..., TIMER ACC
@@ -457,7 +457,7 @@ function interpretarResposta(texto) {
         config.deslocamento = { ligado: onOff(moving[1]), raioM: numero(moving[2]), modo: numero(moving[3]) };
     }
 
-    // J16: "Moving Switch:ON; Lat:S15.88; Lon:W48.09;Radius:100m;Alarm Type:0;"
+    // J16: "Moving Switch:ON; Lat:S15.79; Lon:W47.88;Radius:100m;Alarm Type:0;"
     const movingJ16 = t.match(/Moving\s*Switch\s*:\s*(ON|OFF)/i);
 
     if (movingJ16) {

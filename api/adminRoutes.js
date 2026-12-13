@@ -1,6 +1,6 @@
 // api/adminRoutes.js
 //
-// API da página de administração (public/admin.html), montada em
+// API da tela Servidor do painel (web/src/telas/Servidor.tsx), montada em
 // /admin/api. Só rede interna (como todo o monitor) e só perfil admin:
 // TODAS as rotas passam por exigirAdmin (token de sessão no header
 // "Authorization: Bearer ...").
@@ -12,6 +12,13 @@
 //   DELETE /admin/api/tracker/:imei/comandos/:id     cancela um comando na fila
 //   GET    /admin/api/tracker/:imei/pacotes          estatística por protocolo/alarme
 //   GET    /admin/api/tracker/:imei/raw?data=&limite= log bruto de um dia
+//   GET    /admin/api/config                         chaves (mascaradas) e portas
+//   PUT    /admin/api/config                         { senha, apiKey?, mapTilerKey?, tcpPort?, httpPort? }
+//   POST   /admin/api/config/revelar                 { senha } -> { apiKey } (para configurar o app)
+//   /admin/api/usuarios/...                          gestão de usuários e permissões (api/usuariosRoutes.js)
+//
+// A configuração fica no .env (data/envConfig.js). Mudar e revelar pedem
+// a senha do admin de novo, com o mesmo freio de força bruta do login.
 
 const express = require("express");
 
@@ -20,7 +27,10 @@ const rawLog = require("../data/rawLog");
 const commandService = require("../tcp/commandService");
 
 const { listarCatalogo } = require("../tcp/commands");
-const { exigirAdmin, semCache } = require("../auth/security");
+const envConfig = require("../data/envConfig");
+const userStore = require("../auth/userStore");
+const limiter = require("../auth/loginLimiter");
+const { exigirAdmin, semCache, contextoDoPedido } = require("../auth/security");
 
 const router = express.Router();
 
@@ -30,6 +40,8 @@ router.use((req, res, next) => {
     semCache(res);
     next();
 });
+
+router.use("/usuarios", require("./usuariosRoutes"));
 
 function trackerOr404(req, res) {
     const tracker = trackerStore.getTracker(req.params.imei);
@@ -129,6 +141,84 @@ router.get("/tracker/:imei/raw", async (req, res, next) => {
 
     try {
         resultado(res, await rawLog.lerDia(req.params.imei, dia, limite));
+    } catch (error) {
+        next(error);
+    }
+});
+
+// ------------------------------------------------------------------
+// CONFIGURAÇÃO DO SERVIDOR (.env)
+// ------------------------------------------------------------------
+
+/** Confere a senha do admin logado. Se não conferir, já respondeu. */
+async function senhaConfere(req, res) {
+    const ip = contextoDoPedido(req).ip;
+    const bloqueio = limiter.checar(ip);
+
+    if (!bloqueio.permitido) {
+        await limiter.atraso();
+        res.status(429).json({ error: "Muitas tentativas. Tente novamente mais tarde.", esperarSegundos: bloqueio.esperarSegundos });
+        return false;
+    }
+
+    const senha = (req.body || {}).senha;
+    const conta = typeof senha === "string" && senha.length > 0 && senha.length <= 512
+        ? await userStore.verificar(req.sessao.usuario, senha)
+        : null;
+
+    await limiter.atraso();
+
+    if (!conta) {
+        const falha = limiter.registrarFalha(ip);
+
+        console.warn(`[admin] Senha errada ao mexer na configuração (usuario=${req.sessao.usuario}, ip=${ip})`);
+
+        res.status(401).json({ error: "Senha incorreta.", restantes: falha.bloqueado ? 0 : falha.restantes });
+        return false;
+    }
+
+    limiter.registrarSucesso(ip);
+
+    return true;
+}
+
+router.get("/config", (req, res) => {
+    res.json(envConfig.resumo());
+});
+
+router.put("/config", async (req, res, next) => {
+    try {
+        if (!(await senhaConfere(req, res))) return;
+
+        const corpo = req.body || {};
+        const mudancas = {};
+
+        for (const campo of ["apiKey", "mapTilerKey", "tcpPort", "httpPort"]) {
+            if (corpo[campo] !== undefined) mudancas[campo] = corpo[campo];
+        }
+
+        const result = envConfig.salvar(mudancas);
+
+        if (result.error) {
+            return res.status(400).json({ error: result.error });
+        }
+
+        // Só os nomes, nunca os valores.
+        console.log(`[admin] Configuração alterada por ${req.sessao.usuario}: ${Object.keys(mudancas).join(", ")}`);
+
+        res.json(result.value);
+    } catch (error) {
+        next(error);
+    }
+});
+
+router.post("/config/revelar", async (req, res, next) => {
+    try {
+        if (!(await senhaConfere(req, res))) return;
+
+        console.log(`[admin] Chave da API exibida para ${req.sessao.usuario}`);
+
+        res.json({ apiKey: process.env.API_KEY || "" });
     } catch (error) {
         next(error);
     }

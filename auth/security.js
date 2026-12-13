@@ -2,7 +2,7 @@
 //
 // Peças de segurança compartilhadas: cabeçalhos HTTP, leitura de cookie
 // (sem dependência nova) e o "porteiro" que impede alguém de abrir
-// /monitor.html digitando o endereço na barra do navegador.
+// /app.html digitando o endereço na barra do navegador.
 
 const sessionStore = require("./sessionStore");
 
@@ -321,17 +321,39 @@ function cspLogin(nonce) {
 }
 
 /**
- * CSP do monitor. Precisa de 'unsafe-inline' porque o monitor.html
- * monta os cartões com innerHTML e usa <style>/<script> embutidos —
- * mexer nisso quebraria a página existente. Ainda assim, nada externo
- * carrega e nenhuma conexão sai para fora da própria origem.
+ * CSP das páginas com login (app.html). Os scripts são todos arquivos da
+ * própria origem (public/assets/, gerados pelo build do React em web/, e
+ * public/painel-guarda.js), sem 'unsafe-inline'.
+ * Fora da origem, só o mapa: MapTiler (estilo, tiles, fontes e ícones,
+ * com MAPTILER_KEY no .env) ou, sem a chave, os tiles do
+ * OpenStreetMap. O MapLibre roda o desenho do mapa num worker.
+ * style-src aceita inline porque o MapLibre posiciona marcadores e
+ * popups com style="".
  */
-const CSP_MONITOR = [
+const CSP_APP = [
     "default-src 'none'",
-    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://api.maptiler.com https://tile.openstreetmap.org",
+    "font-src 'self'",
+    "connect-src 'self' ws: wss: https://api.maptiler.com https://tile.openstreetmap.org",
+    "worker-src 'self' blob:",
+    "child-src 'self' blob:",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+].join("; ");
+
+/**
+ * CSP da página /adicionar (celular que leu o QR): nada além da
+ * própria origem.
+ */
+const CSP_ADICIONAR = [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
     "img-src 'self' data:",
-    "connect-src 'self' ws: wss:",
+    "connect-src 'self'",
     "form-action 'none'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
@@ -384,7 +406,7 @@ function porteiroDePaginas(req, res, next) {
     }
 
     semCache(res);
-    res.setHeader("Content-Security-Policy", CSP_MONITOR);
+    res.setHeader("Content-Security-Policy", CSP_APP);
 
     next();
 }
@@ -425,35 +447,9 @@ function exigirAdmin(req, res, next) {
     next();
 }
 
-/**
- * Versão de exigirAdmin para PÁGINAS de administração (navegação do
- * navegador não manda o header Authorization): confere o cookie de
- * portaria. Sem sessão -> login; sessão sem perfil admin -> monitor.
- * Os dados da página continuam protegidos por exigirAdmin na API.
- */
-function exigirAdminPagina(req, res, next) {
-    const sessao = sessionStore.validarGate(
-        lerCookies(req)[COOKIE_GATE],
-        contextoDoPedido(req)
-    );
-
-    semCache(res);
-
-    if (!sessao) {
-        return res.redirect(302, "/login.html");
-    }
-
-    if (sessao.perfil !== "admin") {
-        return res.redirect(302, "/monitor.html");
-    }
-
-    next();
-}
-
 module.exports = {
     COOKIE_GATE,
     exigirAdmin,
-    exigirAdminPagina,
     lerCookies,
     definirCookieGate,
     limparCookieGate,
@@ -461,7 +457,8 @@ module.exports = {
     resolverIp,
     cabecalhosDeSeguranca,
     cspLogin,
-    CSP_MONITOR,
+    CSP_APP,
+    CSP_ADICIONAR,
     semCache,
     porteiroDePaginas,
     ehHttps,

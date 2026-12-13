@@ -443,6 +443,47 @@ button.entrar:hover:not(:disabled) {
     color: var(--aviso-texto);
 }
 
+.requisitos {
+
+    margin: -4px 0 12px;
+
+    font-size: 12.5px;
+
+    line-height: 1.5;
+
+    color: var(--text-muted);
+}
+
+button.alternar {
+
+    display: block;
+
+    margin: 14px auto 0;
+
+    padding: 6px 10px;
+
+    background: transparent;
+
+    border: 0;
+
+    border-radius: 8px;
+
+    color: var(--primary);
+
+    font-size: 14px;
+
+    font-weight: 600;
+
+    font-family: inherit;
+
+    cursor: pointer;
+}
+
+button.alternar:hover {
+
+    background: var(--background-alt);
+}
+
 .rodape {
 
     margin: 18px 0 0;
@@ -480,7 +521,7 @@ button.entrar:hover:not(:disabled) {
 
         <h1>Cavalleta Connect</h1>
 
-        <p class="sub">Entre para acessar o monitor dos rastreadores</p>
+        <p id="sub" class="sub">Entre para acessar o monitor dos rastreadores</p>
 
     </div>
 
@@ -526,7 +567,7 @@ button.entrar:hover:not(:disabled) {
 
             <div class="campo">
 
-                <label for="senha">Senha</label>
+                <label id="rotuloSenha" for="senha">Senha</label>
 
                 <div class="input">
 
@@ -569,11 +610,73 @@ button.entrar:hover:not(:disabled) {
 
             </div>
 
+            <!-- Só no modo "trocar senha" -->
+            <div id="campoNova" class="campo" hidden>
+
+                <label for="senhaNova">Nova senha</label>
+
+                <div class="input">
+
+                    <svg viewBox="0 0 512 512" aria-hidden="true">
+                        <path d="M368 192h-16v-80a96 96 0 10-192 0v80h-16a64.07 64.07 0 00-64 64v176a64.07 64.07 0 0064 64h224a64.07 64.07 0 0064-64V256a64.07 64.07 0 00-64-64zm-48 0H192v-80a64 64 0 11128 0z"/>
+                    </svg>
+
+                    <input
+                        id="senhaNova"
+                        name="senhaNova"
+                        type="password"
+                        placeholder="Nova senha"
+                        maxlength="512"
+                        autocomplete="new-password"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
+                    >
+
+                </div>
+
+            </div>
+
+            <!-- Nos modos "criar administrador" e "trocar senha" -->
+            <div id="campoConfirmar" class="campo" hidden>
+
+                <label id="rotuloConfirmar" for="confirmar">Confirme a senha</label>
+
+                <div class="input">
+
+                    <svg viewBox="0 0 512 512" aria-hidden="true">
+                        <path d="M368 192h-16v-80a96 96 0 10-192 0v80h-16a64.07 64.07 0 00-64 64v176a64.07 64.07 0 0064 64h224a64.07 64.07 0 0064-64V256a64.07 64.07 0 00-64-64zm-48 0H192v-80a64 64 0 11128 0z"/>
+                    </svg>
+
+                    <input
+                        id="confirmar"
+                        name="confirmar"
+                        type="password"
+                        placeholder="Repita a senha"
+                        maxlength="512"
+                        autocomplete="new-password"
+                        autocapitalize="none"
+                        autocorrect="off"
+                        spellcheck="false"
+                    >
+
+                </div>
+
+            </div>
+
+            <p id="requisitos" class="requisitos" hidden>
+                Mínimo de 8 caracteres e diferente do usuário.
+            </p>
+
             <button type="submit" id="btnEntrar" class="entrar">
                 Entrar
             </button>
 
         </form>
+
+        <button type="button" id="btnAlternar" class="alternar">
+            Trocar senha
+        </button>
 
         <div
             id="aviso"
@@ -620,13 +723,93 @@ button.entrar:hover:not(:disabled) {
     var form = $("form");
     var campoUsuario = $("usuario");
     var campoSenha = $("senha");
+    var campoNova = $("senhaNova");
+    var campoConfirmar = $("confirmar");
     var btnEntrar = $("btnEntrar");
     var btnVer = $("btnVer");
+    var btnAlternar = $("btnAlternar");
     var aviso = $("aviso");
     var dica = $("dica");
 
+    var SENHA_MIN = 8;
+
     var enviando = false;
     var contagem = null;
+
+    /* ==============================================================
+       MODOS DA TELA
+       ==============================================================
+       "login"      usuário + senha
+       "configurar" primeira execução: cria o administrador
+       "trocar"     usuário + senha atual + nova senha (obrigatório
+                    para conta antiga ainda com a senha padrão) */
+
+    var MODOS = {
+        login: {
+            sub: "Entre para acessar o monitor dos rastreadores",
+            rotuloSenha: "Senha",
+            placeholderSenha: "Sua senha",
+            autocompleteSenha: "current-password",
+            botao: "Entrar",
+            enviando: "Entrando…",
+            alternar: "Trocar senha"
+        },
+        configurar: {
+            sub: "Primeiro acesso: crie o usuário administrador do servidor",
+            rotuloSenha: "Senha",
+            placeholderSenha: "Crie uma senha",
+            autocompleteSenha: "new-password",
+            botao: "Criar e entrar",
+            enviando: "Criando…",
+            alternar: null
+        },
+        trocar: {
+            sub: "Troque a senha da sua conta",
+            rotuloSenha: "Senha atual",
+            placeholderSenha: "Sua senha atual",
+            autocompleteSenha: "current-password",
+            botao: "Trocar senha e entrar",
+            enviando: "Trocando…",
+            alternar: "Voltar para o login"
+        }
+    };
+
+    var modo = "login";
+
+    function definirModo(novo) {
+        var m = MODOS[novo];
+
+        modo = novo;
+
+        $("sub").textContent = m.sub;
+        $("rotuloSenha").textContent = m.rotuloSenha;
+
+        campoSenha.placeholder = m.placeholderSenha;
+        campoSenha.setAttribute("autocomplete", m.autocompleteSenha);
+
+        $("campoNova").hidden = novo !== "trocar";
+        $("campoConfirmar").hidden = novo === "login";
+        $("requisitos").hidden = novo === "login";
+
+        $("rotuloConfirmar").textContent =
+            novo === "trocar" ? "Confirme a nova senha" : "Confirme a senha";
+
+        btnEntrar.textContent = m.botao;
+
+        btnAlternar.hidden = !m.alternar;
+        btnAlternar.textContent = m.alternar || "";
+
+        campoSenha.value = "";
+        campoNova.value = "";
+        campoConfirmar.value = "";
+
+        mostrar("", "neutro");
+    }
+
+    btnAlternar.addEventListener("click", function () {
+        definirModo(modo === "trocar" ? "login" : "trocar");
+        (campoUsuario.value ? campoSenha : campoUsuario).focus();
+    });
 
     /* ==============================================================
        ESTADO LIMPO
@@ -662,6 +845,10 @@ button.entrar:hover:not(:disabled) {
         aviso.className = "aviso " + (tipo || "neutro");
     }
 
+    function campos() {
+        return [campoUsuario, campoSenha, campoNova, campoConfirmar, btnEntrar, btnAlternar];
+    }
+
     function travar(segundos) {
         if (contagem) {
             clearInterval(contagem);
@@ -669,18 +856,18 @@ button.entrar:hover:not(:disabled) {
 
         var restante = segundos;
 
-        campoUsuario.disabled = true;
-        campoSenha.disabled = true;
-        btnEntrar.disabled = true;
+        campos().forEach(function (el) {
+            el.disabled = true;
+        });
 
         var tick = function () {
             if (restante <= 0) {
                 clearInterval(contagem);
                 contagem = null;
 
-                campoUsuario.disabled = false;
-                campoSenha.disabled = false;
-                btnEntrar.disabled = false;
+                campos().forEach(function (el) {
+                    el.disabled = false;
+                });
 
                 mostrar("Você já pode tentar de novo.", "neutro");
                 campoSenha.focus();
@@ -750,34 +937,87 @@ button.entrar:hover:not(:disabled) {
 
     form.addEventListener("submit", function (evento) {
         evento.preventDefault();
-        entrar();
+        enviar();
     });
 
-    function entrar() {
-        if (enviando || btnEntrar.disabled) {
-            return;
-        }
-
+    /** Confere os campos antes de ir ao servidor. Devolve o corpo do
+        pedido ou null (já mostrou o erro). */
+    function montarPedido() {
         var usuario = campoUsuario.value.trim();
         var senha = campoSenha.value;
 
         if (!usuario || !senha) {
             mostrar("Preencha o usuário e a senha.", "erro");
             (usuario ? campoSenha : campoUsuario).focus();
-            return;
+            return null;
         }
 
         if (usuario.length > 64 || senha.length > 512) {
             mostrar("Valor longo demais para esses campos.", "erro");
+            return null;
+        }
+
+        if (modo === "login") {
+            return {
+                url: "/auth/login",
+                corpo: { usuario: usuario, senha: senha }
+            };
+        }
+
+        // A senha que vai valer daqui em diante: no "configurar" é a
+        // do próprio campo Senha; no "trocar", a do campo Nova senha.
+        var nova = modo === "trocar" ? campoNova.value : senha;
+
+        if (nova.length < SENHA_MIN) {
+            mostrar("A senha deve ter pelo menos " + SENHA_MIN + " caracteres.", "erro");
+            (modo === "trocar" ? campoNova : campoSenha).focus();
+            return null;
+        }
+
+        if (nova !== campoConfirmar.value) {
+            mostrar("A confirmação não confere com a senha.", "erro");
+            campoConfirmar.focus();
+            return null;
+        }
+
+        if (modo === "configurar") {
+            return {
+                url: "/auth/configurar",
+                corpo: { usuario: usuario, senha: senha }
+            };
+        }
+
+        return {
+            url: "/auth/trocar-senha",
+            corpo: { usuario: usuario, senhaAtual: senha, senhaNova: nova }
+        };
+    }
+
+    function limparSenhas() {
+        campoSenha.value = "";
+        campoNova.value = "";
+        campoConfirmar.value = "";
+    }
+
+    function enviar() {
+        if (enviando || btnEntrar.disabled) {
             return;
         }
 
+        var pedido = montarPedido();
+
+        if (!pedido) {
+            return;
+        }
+
+        var m = MODOS[modo];
+
         enviando = true;
         btnEntrar.disabled = true;
-        btnEntrar.textContent = "Entrando…";
+        btnEntrar.textContent = m.enviando;
         mostrar("Verificando…", "neutro");
 
-        fetch("/auth/login", {
+        fetch(pedido.url, {
             method: "POST",
             credentials: "same-origin",
             cache: "no-store",
@@ -785,10 +1025,7 @@ button.entrar:hover:not(:disabled) {
                 "Content-Type": "application/json",
                 "X-Requested-With": "fetch"
             },
-            body: JSON.stringify({
-                usuario: usuario,
-                senha: senha
-            })
+            body: JSON.stringify(pedido.corpo)
         })
             .then(function (resposta) {
                 return resposta
@@ -804,17 +1041,18 @@ button.entrar:hover:not(:disabled) {
                     });
             })
             .then(function (r) {
-                // A senha sai da memória da página assim que o
+                // As senhas saem da memória da página assim que o
                 // servidor responde, dê certo ou não.
-                campoSenha.value = "";
-                senha = null;
+                pedido = null;
 
                 if (r.status === 200 && r.dados && r.dados.token) {
+                    limparSenhas();
                     sucesso(r.dados);
                     return;
                 }
 
                 if (r.status === 429) {
+                    limparSenhas();
                     travar(
                         Number(r.dados.esperarSegundos) > 0
                             ? Number(r.dados.esperarSegundos)
@@ -823,7 +1061,28 @@ button.entrar:hover:not(:disabled) {
                     return;
                 }
 
+                // Conta antiga com a senha padrão: a senha digitada
+                // está certa e vira a "senha atual" da troca.
+                if (r.status === 403 && r.dados.trocarSenha) {
+                    var atual = campoSenha.value;
+
+                    definirModo("trocar");
+                    campoSenha.value = atual;
+                    mostrar(r.dados.erro, "erro");
+                    campoNova.focus();
+                    return;
+                }
+
+                if (r.status === 409) {
+                    limparSenhas();
+                    definirModo(r.dados.configurar ? "configurar" : "login");
+                    mostrar(r.dados.erro || "", "erro");
+                    return;
+                }
+
                 if (r.status === 401) {
+                    limparSenhas();
+
                     if (Number(r.dados.esperarSegundos) > 0) {
                         travar(Number(r.dados.esperarSegundos));
                         return;
@@ -832,7 +1091,9 @@ button.entrar:hover:not(:disabled) {
                     var restantes = Number(r.dados.restantes);
 
                     mostrar(
-                        "Usuário ou senha inválidos." +
+                        (typeof r.dados.erro === "string"
+                            ? r.dados.erro
+                            : "Usuário ou senha inválidos.") +
                             (restantes > 0
                                 ? " Tentativas restantes: " +
                                   restantes +
@@ -845,15 +1106,17 @@ button.entrar:hover:not(:disabled) {
                     return;
                 }
 
+                // 400: regra de senha ou usuário. Mantém o que foi
+                // digitado para a pessoa só corrigir.
                 mostrar(
                     typeof r.dados.erro === "string"
                         ? r.dados.erro
-                        : "Não foi possível entrar agora.",
+                        : "Não foi possível concluir agora.",
                     "erro"
                 );
             })
             .catch(function () {
-                campoSenha.value = "";
+                limparSenhas();
 
                 mostrar(
                     "Servidor fora do ar ou sem rede.",
@@ -862,7 +1125,7 @@ button.entrar:hover:not(:disabled) {
             })
             .then(function () {
                 enviando = false;
-                btnEntrar.textContent = "Entrar";
+                btnEntrar.textContent = MODOS[modo].botao;
 
                 if (!contagem) {
                     btnEntrar.disabled = false;
@@ -887,12 +1150,32 @@ button.entrar:hover:not(:disabled) {
             return;
         }
 
-        mostrar("Pronto. Abrindo o monitor…", "ok");
+        mostrar("Pronto. Abrindo o painel…", "ok");
 
         // replace() em vez de href: o botão "voltar" não traz a
         // pessoa de volta para a tela de login preenchida.
-        location.replace("/monitor.html");
+        location.replace("/app.html");
     }
+
+    /* ==============================================================
+       PRIMEIRA EXECUÇÃO
+       ==============================================================
+       Sem nenhum usuário no servidor, a tela já abre no modo
+       "criar administrador". */
+
+    fetch("/auth/estado", { credentials: "same-origin", cache: "no-store" })
+        .then(function (resposta) {
+            return resposta.json();
+        })
+        .then(function (dados) {
+            if (dados && dados.configurado === false) {
+                definirModo("configurar");
+                campoUsuario.focus();
+            }
+        })
+        .catch(function () {
+            /* sem resposta: fica no login; o envio mostra o erro */
+        });
 
     campoUsuario.focus();
 })();

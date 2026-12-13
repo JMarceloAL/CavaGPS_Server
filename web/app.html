@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!--
+    web/app.html -> public/app.html
+
+    Painel web: a versão para navegador do aplicativo CAVA-Tracker-j16
+    (sem as funções SMS), em React. Só abre com sessão (porteiro de
+    páginas) e só na rede interna. CSP própria: CSP_APP em
+    auth/security.js. Código em web/src/.
+-->
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <title>CAVA Tracker</title>
+
+    <!-- Guarda de sessão e tema: antes de desenhar qualquer coisa. -->
+    <script src="/painel-guarda.js"></script>
+
+    <script type="module" src="/src/main.tsx"></script>
+</head>
+<body>
+    <div id="raiz"></div>
+</body>
+</html>

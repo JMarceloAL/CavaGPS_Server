@@ -15,7 +15,8 @@
 const fs = require("fs");
 const path = require("path");
 
-const HISTORY_DIR = path.join(__dirname, "history");
+// GPS_DATA_DIR só existe para os testes não tocarem nos dados reais.
+const HISTORY_DIR = path.join(process.env.GPS_DATA_DIR || __dirname, "history");
 
 // Os relatórios agrupam por dia no horário de Brasília (UTC-3, sem
 // horário de verão desde 2019).
@@ -251,8 +252,82 @@ function buildReport(imei, from, to) {
     };
 }
 
+// ------------------------------------------------------------------
+// HISTÓRICO POR DIA (tela Histórico do app, ver data/dayHistory.js)
+// ------------------------------------------------------------------
+//
+// A rota entra no dia em que COMEÇOU (horário de Brasília).
+
+/** Rotas finalizadas que começaram no dia (AAAA-MM-DD), mais recente primeiro. */
+function routesOfDay(imei, day) {
+    return readAll(imei)
+        .filter((route) => localDateKey(route.startedAt) === day)
+        .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+}
+
+/** Dia (AAAA-MM-DD) -> quantidade de rotas, para um mês (AAAA-MM). */
+function routeCountByDay(imei, month) {
+    const counts = new Map();
+
+    for (const route of readAll(imei)) {
+        const day = localDateKey(route.startedAt);
+
+        if (day && day.startsWith(`${month}-`)) {
+            counts.set(day, (counts.get(day) || 0) + 1);
+        }
+    }
+
+    return counts;
+}
+
+function findRoute(imei, routeId) {
+    return readAll(imei).find((route) => route.id === routeId) || null;
+}
+
+/**
+ * Apaga do histórico as rotas que começaram antes de `firstDay`
+ * (AAAA-MM-DD). Regrava o arquivo inteiro (tmp + rename) só se houver
+ * algo para apagar.
+ */
+function pruneBefore(firstDay) {
+    let files;
+
+    try {
+        files = fs.readdirSync(HISTORY_DIR).filter((name) => name.endsWith(".jsonl"));
+    } catch {
+        return;
+    }
+
+    for (const name of files) {
+        const imei = name.slice(0, -".jsonl".length);
+        const routes = readAll(imei);
+        const kept = routes.filter((route) => (localDateKey(route.startedAt) || "") >= firstDay);
+
+        if (kept.length === routes.length) {
+            continue;
+        }
+
+        try {
+            const file = fileFor(imei);
+            const tmp = `${file}.tmp`;
+
+            fs.writeFileSync(tmp, kept.map((route) => JSON.stringify(route) + "\n").join(""), "utf8");
+            fs.renameSync(tmp, file);
+
+            knownIds.delete(imei);
+        } catch (error) {
+            console.error("[historyStore] Erro ao apagar rotas antigas:", error.message);
+        }
+    }
+}
+
 module.exports = {
     appendRoute,
     backfill,
     buildReport,
+    routesOfDay,
+    routeCountByDay,
+    findRoute,
+    pruneBefore,
+    localDateKey,
 };

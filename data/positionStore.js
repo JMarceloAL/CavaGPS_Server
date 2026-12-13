@@ -12,23 +12,33 @@
 //
 //   { t: ISO UTC, lat, lon, v: km/h, c: curso, sat, atr?: true }
 //
-// Com um ponto a cada ~10 s andando, dá ~1 MB por dia de uso. Sem
-// limpeza automática por padrão; POSICOES_DIAS=N apaga dias mais antigos
-// que N.
+// Com um ponto a cada ~10 s andando, dá ~1 MB por dia de uso. Guarda os
+// mesmos RETENCAO_DIAS (padrão 366) do resto do histórico por dia;
+// POSICOES_DIAS=N, se definido, vale só para as posições (0 = nunca
+// apaga).
+//
+// Os pontos das rotas na tela Histórico saem daqui (lerIntervalo): é o
+// trajeto completo, já sem os saltos impossíveis do GPS.
 
 const fs = require("fs");
 const path = require("path");
 
 const { criarAppender } = require("./appendBuffer");
+const { RETENCAO_DIAS: RETENCAO_PADRAO, MES_VALIDO, primeiroDiaGuardado } = require("./dailyLog");
 
-const POSITIONS_DIR = path.join(__dirname, "positions");
+// GPS_DATA_DIR só existe para os testes não tocarem nos dados reais.
+const POSITIONS_DIR = path.join(process.env.GPS_DATA_DIR || __dirname, "positions");
 
 const BRASILIA_OFFSET_MS = -3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const RETENCAO_DIAS = Math.max(0, parseInt(process.env.POSICOES_DIAS, 10) || 0);
+const RETENCAO_DIAS =
+    process.env.POSICOES_DIAS === undefined
+        ? RETENCAO_PADRAO
+        : Math.max(0, parseInt(process.env.POSICOES_DIAS, 10) || 0);
 
-const MAX_PONTOS_RESPOSTA = 20000;
+// Só proteção: um ponto a cada 5 s o dia inteiro em movimento dá 17.280.
+const MAX_PONTOS_RESPOSTA = 100000;
 
 const appender = criarAppender("positionStore");
 
@@ -134,12 +144,60 @@ async function lerDia(imei, dia) {
     return { value: pontos };
 }
 
+/**
+ * Posições entre dois instantes (ms), que podem cair em dias
+ * diferentes (rota que passa da meia-noite). Mesmo formato de lerDia.
+ */
+async function lerIntervalo(imei, inicioMs, fimMs) {
+    if (!Number.isFinite(inicioMs) || !Number.isFinite(fimMs) || fimMs < inicioMs) {
+        return [];
+    }
+
+    const pontos = [];
+
+    for (
+        let dia = chaveDoDia(inicioMs), ms = inicioMs;
+        dia <= chaveDoDia(fimMs);
+        ms += DAY_MS, dia = chaveDoDia(ms)
+    ) {
+        const resultado = await lerDia(imei, dia);
+
+        for (const ponto of resultado.value || []) {
+            const t = Date.parse(ponto.timestamp);
+
+            if (t >= inicioMs && t <= fimMs) {
+                pontos.push(ponto);
+            }
+        }
+    }
+
+    return pontos;
+}
+
+/** Dias (AAAA-MM-DD) de um mês (AAAA-MM) com posições gravadas. */
+async function diasDoMes(imei, mes) {
+    if (!MES_VALIDO.test(String(mes))) {
+        return [];
+    }
+
+    await appender.flush();
+
+    try {
+        return (await fs.promises.readdir(pastaDo(imei)))
+            .filter((arquivo) => arquivo.startsWith(`${mes}-`) && arquivo.endsWith(".jsonl"))
+            .map((arquivo) => arquivo.slice(0, 10))
+            .sort();
+    } catch {
+        return [];
+    }
+}
+
 async function limparAntigos() {
     if (!RETENCAO_DIAS) {
         return;
     }
 
-    const limite = chaveDoDia(Date.now() - RETENCAO_DIAS * DAY_MS);
+    const limite = primeiroDiaGuardado(Date.now(), RETENCAO_DIAS);
 
     let pastas;
 
@@ -173,5 +231,8 @@ function iniciarLimpeza() {
 module.exports = {
     registrar,
     lerDia,
+    lerIntervalo,
+    diasDoMes,
+    chaveDoDia,
     iniciarLimpeza,
 };

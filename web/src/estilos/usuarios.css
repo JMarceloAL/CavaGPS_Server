@@ -1,0 +1,411 @@
+/* web/src/estilos/usuarios.css
+ *
+ * Tela Usuários (web/src/telas/Usuarios.tsx): lista | conta escolhida
+ * (abas Conta, Permissões, Rastreadores) e os modais. Cores só das
+ * variáveis de tema.css.
+ */
+
+.usu-grade {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 460px;
+    gap: 20px;
+    align-items: start;
+}
+
+.usu-lista {
+    min-width: 0;
+    padding: 14px 18px 16px;
+}
+
+.usu-filtros {
+    flex-wrap: wrap;
+}
+
+.usu-celula {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.usu-principal {
+    margin-left: 6px;
+}
+
+.usu-online {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 8px;
+    color: var(--ok);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* Botões lado a lado (filtro, perfil, nível de comando) */
+.usu-segmentos {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--surface-alt);
+}
+
+.usu-segmentos button {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.usu-segmentos button:hover {
+    color: var(--text);
+}
+
+.usu-segmentos button.ativo {
+    background: var(--surface);
+    color: var(--primary);
+    box-shadow: var(--sombra);
+}
+
+.usu-segmentos.pequenos button {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+/* ------------------------------------------------------------------
+   DETALHE
+   ------------------------------------------------------------------ */
+
+.usu-detalhe {
+    position: sticky;
+    top: 0;
+    min-width: 0;
+    padding: 18px 20px 20px;
+}
+
+.usu-vazio {
+    padding: 24px 8px;
+    text-align: center;
+}
+
+.usu-vazio .avatar {
+    margin: 0 auto 10px;
+}
+
+.usu-topo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.usu-topo h2 {
+    font-size: 17px;
+}
+
+.usu-topo .selos {
+    margin: 6px 0 0;
+}
+
+.usu-aba {
+    padding-top: 14px;
+}
+
+.usu-subtitulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 18px 0 8px;
+    font-size: 13px;
+}
+
+.usu-aba > .usu-subtitulo:first-child {
+    margin-top: 0;
+}
+
+.usu-form .campo {
+    margin-bottom: 12px;
+}
+
+.usu-acoes-direita {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.usu-info {
+    margin-top: 16px;
+    padding: 4px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-alt);
+}
+
+.usu-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 16px 0 6px;
+}
+
+.usu-aviso {
+    display: flex;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-alt);
+}
+
+.usu-aviso > .icone {
+    color: var(--primary);
+}
+
+.usu-aviso p {
+    margin: 4px 0 0;
+    font-size: 13px;
+}
+
+/* Permissões */
+.usu-modelos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.usu-modelo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.usu-modelo:hover {
+    border-color: var(--primary);
+}
+
+.usu-modelo.ativo {
+    border-color: var(--primary);
+    background: var(--primary-light);
+}
+
+.usu-modelo b {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+}
+
+.usu-modelo b .icone {
+    color: var(--primary);
+}
+
+.usu-modelo span {
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.usu-permissoes {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.usu-permissao {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.usu-permissao:last-child {
+    border-bottom: none;
+}
+
+.usu-permissao.coluna {
+    flex-direction: column;
+    gap: 8px;
+}
+
+.usu-permissao p {
+    margin: 2px 0 0;
+    font-size: 12px;
+}
+
+.usu-resumo {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--primary);
+    border-radius: 8px;
+    background: var(--surface-alt);
+    font-size: 13px;
+}
+
+/* Rastreadores */
+.usu-adicionar {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+
+.usu-adicionar .campo {
+    margin-bottom: 10px;
+}
+
+.usu-renomear {
+    display: flex;
+    gap: 6px;
+}
+
+.usu-renomear input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--input);
+    color: var(--text);
+    font: inherit;
+}
+
+.usu-renomear .botao {
+    height: 30px;
+}
+
+/* ------------------------------------------------------------------
+   MODAIS
+   ------------------------------------------------------------------ */
+
+.usu-duas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.usu-novo .campo {
+    margin-bottom: 14px;
+}
+
+.usu-novo .usu-segmentos {
+    display: flex;
+    width: fit-content;
+}
+
+.usu-senha {
+    display: flex;
+    gap: 8px;
+}
+
+.usu-senha input {
+    flex: 1;
+    min-width: 0;
+}
+
+.usu-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.usu-check input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+}
+
+.usu-escolha {
+    display: flex;
+    flex-direction: column;
+    max-height: 200px;
+    overflow: auto;
+    padding: 4px 12px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--input);
+}
+
+.usu-escolha .usu-check .bolinha {
+    margin: 0;
+}
+
+.usu-acesso {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-alt);
+}
+
+.usu-acesso div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.usu-acesso b {
+    word-break: break-all;
+}
+
+/* ------------------------------------------------------------------
+   TAMANHOS MENORES
+   ------------------------------------------------------------------ */
+
+@media (max-width: 1280px) {
+    .usu-grade {
+        grid-template-columns: minmax(0, 1fr) 400px;
+    }
+
+    .usu-modelos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 1100px) {
+    .usu-grade {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .usu-detalhe {
+        position: static;
+    }
+
+    .usu-modelos {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 899px) {
+    .usu-duas,
+    .usu-modelos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .usu-senha {
+        flex-wrap: wrap;
+    }
+}

@@ -110,12 +110,12 @@ test("texto sem nada conhecido não gera nada", () => {
 
 test("J16 real: PARAM#", () => {
     const { config } = interpretarResposta(
-        "IMEI:867689065681597;ID:89065681597;IMSI:724063200572741;TIMER:5,5;SENDS:3;HBT:0,0;SOS:,,;CENTER:,,;Sensorset:10,2,3,1;Defense time:10;TimeZone:W,3,0;"
+        "IMEI:123456789012345;ID:56789012345;IMSI:724000000000001;TIMER:5,5;SENDS:3;HBT:0,0;SOS:,,;CENTER:,,;Sensorset:10,2,3,1;Defense time:10;TimeZone:W,3,0;"
     );
 
     assert.deepEqual(config.timer, { accOnSeg: 5, accOffSeg: 5 });
     assert.deepEqual(config.hbt, { accOnSeg: 0, accOffMin: 0 });
-    assert.deepEqual(config.chip, { imsi: "724063200572741" });
+    assert.deepEqual(config.chip, { imsi: "724000000000001" });
     assert.deepEqual(config.fusoSms, { texto: "W,3,0", minutos: -180 });
     assert.deepEqual(config.telefones, { sos: 0, center: 0 });
     assert.equal(config.defesaTempo, 10);
@@ -146,7 +146,7 @@ test("J16 real: POWERALM#, MOVING#, RELAY#", () => {
         ligado: true, modo: 1, deteccaoSeg: 5, recargaSeg: 10,
     });
     assert.deepEqual(
-        interpretarResposta("Moving Switch:ON; Lat:S15.881992; Lon:W48.091856;Radius:100m;Alarm Type:0;").config.deslocamento,
+        interpretarResposta("Moving Switch:ON; Lat:S15.793900; Lon:W47.882800;Radius:100m;Alarm Type:0;").config.deslocamento,
         { ligado: true, raioM: 100, modo: 0 }
     );
     assert.deepEqual(interpretarResposta("RELAY : RESUME ,state:0").config.rele, { cortado: false });

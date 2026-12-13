@@ -6,6 +6,7 @@ const cors = require("cors");
 
 const routes = require("./routes");
 const adminRoutes = require("./adminRoutes");
+const { router: webRoutes, rotasQr } = require("./webRoutes");
 
 const {
     cabecalhosDeSeguranca,
@@ -16,7 +17,7 @@ const {
     COOKIE_GATE,
     apenasRedeInterna,
     ehAcessoInternoPermitido,
-    exigirAdminPagina,
+    CSP_ADICIONAR,
 } = require("../auth/security");
 
 const sessionStore = require("../auth/sessionStore");
@@ -94,7 +95,7 @@ function createApiServer() {
     // Quem digita o endereço do servidor no navegador quer entrar no
     // monitor, não ver um JSON. Então:
     //
-    //   navegador já logado  -> /monitor.html
+    //   navegador já logado  -> /app.html (painel web)
     //   navegador sem sessão -> /login.html
     //   aplicativo / curl    -> o healthcheck JSON de sempre
     //
@@ -139,7 +140,7 @@ function createApiServer() {
             contextoDoPedido(req)
         );
 
-        return res.redirect(302, sessao ? "/monitor.html" : "/login.html");
+        return res.redirect(302, sessao ? "/app.html" : "/login.html");
     });
 
     // Healthcheck explícito, para monitoramento externo que mande
@@ -173,14 +174,30 @@ function createApiServer() {
 
     app.use("/auth", authRouter);
 
-    // Página de administração: além da sessão, exige perfil admin
-    // (antes do porteiro geral, que só confere se há sessão).
-    app.get(["/admin", "/admin.html"], exigirAdminPagina);
-    app.get("/admin", (req, res) => res.redirect(302, "/admin.html"));
+    // Painel web (app.html): lista de rastreadores do usuário e QR code.
+    app.use("/web/api", webRoutes);
+
+    // Celular que leu o QR: página e cadastro SEM login, autorizados só
+    // pelo token do QR (ver auth/qrTokenStore.js). Continua valendo a
+    // regra "só rede interna" deste bloco.
+    app.use("/web/qr", rotasQr);
+
+    app.get("/adicionar", (req, res) => {
+        semCache(res);
+        res.setHeader("Content-Security-Policy", CSP_ADICIONAR);
+        res.sendFile(path.join(__dirname, "..", "public", "adicionar.html"));
+    });
+
+    // O monitor e a administração agora são a tela Servidor do painel
+    // (só admin; os dados vêm de /admin/api, protegida por exigirAdmin).
+    // Os endereços antigos continuam funcionando.
+    app.get(["/admin", "/admin.html", "/monitor", "/monitor.html"], (req, res) =>
+        res.redirect(302, "/app.html#/servidor")
+    );
 
     // O porteiro roda ANTES do express.static: sem sessão válida, o
-    // monitor.html nem chega a ser lido do disco. Digitar
-    // /monitor.html na barra leva direto para a tela de login.
+    // app.html nem chega a ser lido do disco. Digitar /app.html na
+    // barra leva direto para a tela de login.
     app.use(porteiroDePaginas);
 
     app.use(
@@ -192,7 +209,7 @@ function createApiServer() {
     );
 
     // Atalho amigável.
-    app.get("/monitor", (req, res) => res.redirect(302, "/monitor.html"));
+    app.get("/app", (req, res) => res.redirect(302, "/app.html"));
 
     // API da administração (comandos, pacotes, log bruto). Continua
     // dentro do bloco "só rede interna"; cada rota exige perfil admin.

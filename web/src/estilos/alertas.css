@@ -1,0 +1,366 @@
+/* web/src/estilos/alertas.css
+ *
+ * Tela Alertas e cercas (web/src/telas/Alertas.tsx): configuração dos
+ * alertas | cercas (lista ou editor + mapa) e a tabela dos alertas
+ * recentes. Cores só das variáveis de tema.css.
+ */
+
+.alertas-falha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.alertas-grade {
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+    margin-bottom: 20px;
+}
+
+.alertas-coluna {
+    min-width: 0;
+}
+
+.alertas-ajuda {
+    margin: -4px 0 8px;
+}
+
+/* ------------------------------------------------------------------
+   CONFIGURAÇÃO DOS ALERTAS
+   ------------------------------------------------------------------ */
+
+.alertas-config {
+    padding: 16px 18px;
+}
+
+.alertas-campos {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.alertas-config .painel-cabeca {
+    margin-bottom: 8px;
+}
+
+.alerta-item {
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+}
+
+.alerta-item-topo {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.alerta-item-topo p {
+    margin: 2px 0 0;
+    font-size: 12px;
+}
+
+.alerta-item-campos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 10px;
+}
+
+.alerta-item-campos label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.alerta-item-campos input {
+    width: 76px;
+    height: 34px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--input);
+    color: var(--text);
+    font: inherit;
+    text-align: center;
+}
+
+.alerta-item-campos input[type="time"] {
+    width: 104px;
+}
+
+.alerta-item-campos input:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: -1px;
+}
+
+.alertas-acoes {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+/* ------------------------------------------------------------------
+   CERCAS
+   ------------------------------------------------------------------ */
+
+.cercas {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 16px 18px 18px;
+}
+
+.cercas-cabeca h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cercas-corpo {
+    display: grid;
+    grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr);
+    gap: 16px;
+    min-height: 0;
+}
+
+.cercas-lista {
+    min-width: 0;
+    max-height: 520px;
+    overflow: auto;
+}
+
+.cercas-vazio {
+    padding: 28px 8px;
+    text-align: center;
+}
+
+.cercas-vazio p {
+    margin: 4px 0;
+}
+
+.cercas-mapa {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+/* .cercas-mapa na frente: o CSS do MapLibre vem depois (ver app.css). */
+.cercas-mapa .mapa {
+    position: relative;
+    height: 460px;
+    background: var(--background-alt);
+}
+
+.cercas-legenda {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.cercas-legenda span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cercas-legenda .bola {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--border);
+}
+
+.cercas-legenda .quadro {
+    display: inline-block;
+    width: 14px;
+    height: 10px;
+    border: 2px solid var(--primary);
+    border-radius: 3px;
+    background: var(--primary-light);
+}
+
+.cercas-dica {
+    margin-left: auto;
+    color: var(--primary);
+}
+
+/* Editor de cerca */
+.cerca-editor h3 {
+    font-size: 14px;
+}
+
+.cerca-editor > p {
+    margin: 4px 0 14px;
+}
+
+.cerca-editor .campo input {
+    height: 36px;
+}
+
+.cerca-raios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cerca-raio {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.cerca-raio:hover {
+    background: var(--surface-alt);
+}
+
+.cerca-raio.ativo {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--button-text);
+    font-weight: 700;
+}
+
+.cerca-raio-livre {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.campo .cerca-raio-livre input {
+    width: 100px;
+}
+
+.cerca-avisos {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.cerca-avisos label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.cerca-avisos input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+}
+
+.cerca-editor .aviso {
+    margin: 10px 0 0;
+}
+
+.cerca-editor-acoes {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+/* ------------------------------------------------------------------
+   ALERTAS RECENTES
+   ------------------------------------------------------------------ */
+
+.alertas-recentes {
+    padding: 16px 18px 18px;
+}
+
+.alertas-recentes h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.alertas-filtro {
+    min-width: 240px;
+}
+
+.alertas-tabela {
+    max-height: 520px;
+    overflow: auto;
+}
+
+.alertas-tabela .tabela-dados thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.alertas-tipo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+}
+
+.alertas-vazio {
+    padding: 24px 0;
+    text-align: center;
+}
+
+/* ------------------------------------------------------------------
+   TAMANHOS MENORES
+   ------------------------------------------------------------------ */
+
+@media (max-width: 1400px) {
+    .cercas-corpo {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cercas-lista {
+        max-height: none;
+    }
+}
+
+@media (max-width: 1100px) {
+    .alertas-grade {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 899px) {
+    .cercas-mapa .mapa {
+        height: 340px;
+    }
+
+    .alertas-filtro {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .alertas-recentes .painel-cabeca {
+        flex-wrap: wrap;
+    }
+}

@@ -2,6 +2,7 @@
 
 const persistence = require("./persistence");
 const historyStore = require("./historyStore");
+const dayHistory = require("./dayHistory");
 
 const trackers = new Map();
 
@@ -338,6 +339,9 @@ function initialize() {
     // histórico permanente (relatórios), se ainda não estiverem lá.
     trackers.forEach((tracker) => {
         historyStore.backfill(tracker.routes);
+
+        // Alertas de antes do histórico por dia (só os 200 do store.json).
+        dayHistory.migrarAlertas(tracker.imei, tracker.events);
     });
 
     persistence.configure(buildSnapshot);
@@ -1080,6 +1084,15 @@ function addStoppedLocation(
     const novaLocalizacao = cloneGPS(gps);
     const agora = stoppedAtISO;
 
+    // Histórico por dia: cada parada conta, mesmo num lugar repetido (a
+    // lista curta abaixo é que junta os lugares iguais).
+    dayHistory.registrarParada({
+        id: `${imei}-stop-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+        imei,
+        ...novaLocalizacao,
+        stoppedAt: agora,
+    });
+
     const existente =
         tracker.stoppedLocations.find(
             (location) =>
@@ -1691,6 +1704,10 @@ function addEvent(imei, event) {
     };
 
     tracker.events.unshift(saved);
+
+    // A lista do store.json é curta (MAX_EVENTS); o histórico por dia
+    // guarda todos, por RETENCAO_DIAS.
+    dayHistory.registrarAlerta(saved);
 
     while (tracker.events.length > MAX_EVENTS) {
         tracker.events.pop();

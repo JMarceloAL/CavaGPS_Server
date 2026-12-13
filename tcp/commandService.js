@@ -85,6 +85,11 @@ function publico(comando) {
     return { ...comando };
 }
 
+/** Avisa os clientes WebSocket (app e monitor) de cada mudança de status. */
+function notificar(imei, comando) {
+    realtime?.broadcastCommand?.(imei, publico(comando));
+}
+
 // =====================================================================
 // FILA
 // =====================================================================
@@ -147,6 +152,8 @@ function enfileirar(imei, comandoId, parametros = {}, opcoes = {}) {
 
     terminal(`📤 Comando na fila (${imei}): ${texto}`);
 
+    notificar(imei, comando);
+
     if (item.id.startsWith("RELAY_")) {
         alertEngine.emit(imei, {
             type: "COMMAND",
@@ -178,6 +185,8 @@ function cancelar(imei, id) {
 
     trackerStore.saveNow();
 
+    notificar(imei, comando);
+
     return { value: publico(comando) };
 }
 
@@ -199,7 +208,7 @@ function processarFila(imei) {
         return;
     }
 
-    expirarPendentes(lista);
+    expirarPendentes(imei, lista);
 
     const socket = tracker.socket;
 
@@ -246,6 +255,8 @@ function processarFila(imei) {
 
     terminal(`📨 Comando enviado (${imei}): ${comando.texto}`);
 
+    notificar(imei, comando);
+
     clearTimeout(prazos.get(imei));
 
     prazos.set(
@@ -261,13 +272,15 @@ function processarFila(imei) {
 
                 terminal(`⌛ Comando sem resposta (${imei}): ${comando.texto}`);
 
+                notificar(imei, comando);
+
                 processarFila(imei);
             }
         }, RESPOSTA_TIMEOUT_MS)
     );
 }
 
-function expirarPendentes(lista) {
+function expirarPendentes(imei, lista) {
     const agora = Date.now();
 
     for (const comando of lista) {
@@ -277,6 +290,8 @@ function expirarPendentes(lista) {
         ) {
             comando.status = "EXPIRADO";
             comando.respondidoEm = new Date().toISOString();
+
+            notificar(imei, comando);
         }
     }
 }
@@ -307,6 +322,8 @@ function receberResposta(imei, info) {
         prazos.delete(imei);
 
         terminal(`📩 Resposta (${imei}) a ${comando.texto}: ${texto}`);
+
+        notificar(imei, comando);
     } else {
         terminal(`📩 Mensagem do rastreador (${imei}): ${texto}`);
     }
@@ -395,7 +412,7 @@ function verificar() {
             continue;
         }
 
-        expirarPendentes(lista);
+        expirarPendentes(tracker.imei, lista);
 
         if (!tracker.online) {
             continue;

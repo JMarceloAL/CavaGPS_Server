@@ -1,7 +1,7 @@
 // auth/loginLimiter.js
 //
 // Freio contra força bruta na tela de login. Com senhas escolhidas por
-// pessoas (e um admin/admin de fábrica), tentativa ilimitada seria o
+// pessoas (e contas antigas ainda com admin/admin), tentativa ilimitada seria o
 // ponto mais fraco do sistema.
 //
 // Três camadas:

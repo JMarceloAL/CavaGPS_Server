@@ -66,6 +66,19 @@ function gerarSegredo() {
     return crypto.randomBytes(32).toString("hex");
 }
 
+// Endereços da própria máquina contam como o mesmo IP: abrindo por
+// "localhost", o navegador alterna entre ::1 (IPv6) e 127.0.0.1 (IPv4)
+// e a sessão caía sozinha para o login. "::ffff:" é IPv4 visto por um
+// socket IPv6.
+function mesmoIp(a, b) {
+    const limpo = (ip) => {
+        const texto = String(ip || "").replace(/^::ffff:/, "");
+        return texto === "::1" || /^127\./.test(texto) ? "loopback" : texto;
+    };
+
+    return limpo(a) === limpo(b);
+}
+
 function impressaoDigital(userAgent) {
     return crypto
         .createHash("sha256")
@@ -73,16 +86,27 @@ function impressaoDigital(userAgent) {
         .digest("hex");
 }
 
-function expirada(sessao, agora) {
+/** Motivo de a sessão ter vencido (ou null se ainda vale). */
+function motivoExpirada(sessao, agora) {
     if (agora - sessao.criadaEm > TTL_ABSOLUTO_MS) {
-        return true;
+        return `passou de ${MAX_HORAS} h (SESSION_MAX_HOURS)`;
     }
 
     if (agora - sessao.ultimoUso > TTL_INATIVIDADE_MS) {
-        return true;
+        return `${IDLE_MINUTOS} min sem uso (SESSION_IDLE_MINUTES)`;
     }
 
-    return false;
+    return null;
+}
+
+function expirada(sessao, agora) {
+    return motivoExpirada(sessao, agora) !== null;
+}
+
+// Registra no console por que uma sessão caiu (nunca o token), para
+// descobrir quedas "sozinhas" para o login.
+function registrarQueda(sessao, motivo) {
+    console.warn(`[SESSAO] ${sessao.usuario} saiu: ${motivo}`);
 }
 
 function remover(sessao) {
@@ -180,8 +204,10 @@ function conferirERenovar(sessao, contexto) {
     }
 
     const agora = Date.now();
+    const motivo = motivoExpirada(sessao, agora);
 
-    if (expirada(sessao, agora)) {
+    if (motivo) {
+        registrarQueda(sessao, motivo);
         remover(sessao);
         return null;
     }
@@ -189,13 +215,15 @@ function conferirERenovar(sessao, contexto) {
     // Token roubado e usado de outra máquina/navegador não passa.
     if (contexto.userAgent !== undefined) {
         if (impressaoDigital(contexto.userAgent) !== sessao.uaHash) {
+            registrarQueda(sessao, "navegador diferente do login");
             remover(sessao);
             return null;
         }
     }
 
     if (AMARRAR_IP && contexto.ip !== undefined && sessao.ip) {
-        if (contexto.ip !== sessao.ip) {
+        if (!mesmoIp(contexto.ip, sessao.ip)) {
+            registrarQueda(sessao, `IP mudou de ${sessao.ip} para ${contexto.ip} (SESSION_BIND_IP)`);
             remover(sessao);
             return null;
         }
@@ -223,13 +251,64 @@ function destruirPorGate(gateToken) {
 }
 
 /**
+ * Derruba todas as sessões de um usuário (ex.: depois de trocar a
+ * senha, quem estava logado com a senha antiga sai). Devolve quantas.
+ */
+function destruirPorUsuario(usuario) {
+    const alvo = String(usuario || "").toLowerCase();
+    let total = 0;
+
+    for (const sessao of [...sessoes.values()]) {
+        if (String(sessao.usuario || "").toLowerCase() === alvo) {
+            remover(sessao);
+            total += 1;
+        }
+    }
+
+    return total;
+}
+
+/**
+ * A sessão ainda existe e não venceu? Não renova o tempo de inatividade
+ * (o WebSocket confere a cada mensagem: conta bloqueada, excluída ou
+ * com o perfil trocado tem as sessões derrubadas e a conexão fecha).
+ */
+function ativa(sessao) {
+    return Boolean(sessao) && sessoes.get(sessao.token) === sessao && !expirada(sessao, Date.now());
+}
+
+/**
+ * Sessões abertas por usuário (tela Usuários): usuario (minúsculo) ->
+ * { sessoes, ultimoUso }. Nunca devolve os tokens.
+ */
+function resumoPorUsuario() {
+    limpar();
+
+    const resumo = new Map();
+
+    for (const sessao of sessoes.values()) {
+        const chave = String(sessao.usuario || "").toLowerCase();
+        const atual = resumo.get(chave) || { sessoes: 0, ultimoUso: 0 };
+
+        atual.sessoes += 1;
+        atual.ultimoUso = Math.max(atual.ultimoUso, sessao.ultimoUso || 0);
+        resumo.set(chave, atual);
+    }
+
+    return resumo;
+}
+
+/**
  * Remove sessões vencidas. Roda no login e num timer leve.
  */
 function limpar() {
     const agora = Date.now();
 
     for (const sessao of [...sessoes.values()]) {
-        if (expirada(sessao, agora)) {
+        const motivo = motivoExpirada(sessao, agora);
+
+        if (motivo) {
+            registrarQueda(sessao, motivo);
             remover(sessao);
         }
     }
@@ -248,6 +327,9 @@ module.exports = {
     validarGate,
     destruirPorToken,
     destruirPorGate,
+    destruirPorUsuario,
+    resumoPorUsuario,
+    ativa,
     limpar,
     TTL_ABSOLUTO_MS,
     TTL_INATIVIDADE_MS,

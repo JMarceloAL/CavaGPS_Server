@@ -17,5 +17,13 @@ data/store.json
 data/store.json.*
 data/history/
 
+# Eventos e paradas por rastreador (IMEI + posições reais)
+data/events/
+data/stops/
+
+# Rastreadores cadastrados por usuário no painel web (nome + IMEI)
+data/user-trackers.json
+data/user-trackers.json.tmp
+
 # Cópias de segurança feitas à mão
 *.bak*

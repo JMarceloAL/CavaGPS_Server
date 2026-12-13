@@ -16,8 +16,31 @@ const historyStore =
 const positionStore =
     require("../data/positionStore");
 
+const commandRoutes =
+    require("./commandRoutes");
+
+const reportBuilder =
+    require("../data/reportBuilder");
+
+const dayRoutes =
+    require("./dayRoutes");
+
+const escopoDoUsuario =
+    require("./escopoUsuario");
+
 // Todas as rotas exigem x-api-key
 router.use(apiKeyMiddleware);
+
+// Sessão do painel web com perfil "usuario": só os IMEIs da própria
+// lista (ver api/escopoUsuario.js)
+router.use(escopoDoUsuario);
+
+// Comandos ao rastreador (consultas livres; configuração e controle
+// pedem login — ver api/commandRoutes.js)
+router.use(commandRoutes);
+
+// Histórico por dia da tela Histórico (ver api/dayRoutes.js)
+router.use(dayRoutes);
 
 // ============================================================
 // TRACKERS
@@ -26,9 +49,17 @@ router.use(apiKeyMiddleware);
 router.get(
     "/trackers",
     (req, res) => {
+        const permitidos =
+            req.imeisPermitidos;
+
         const trackers =
             trackerStore
                 .getAllTrackers()
+                .filter(
+                    (tracker) =>
+                        !permitidos ||
+                        permitidos.has(tracker.imei)
+                )
                 .map(
                     trackerStore.toPublic
                 );
@@ -465,7 +496,7 @@ router.delete(
 
 router.get(
     "/tracker/:imei/report",
-    (req, res) => {
+    async (req, res, next) => {
         if (!trackerOr404(req, res)) return;
 
         const hoje = new Date();
@@ -482,12 +513,20 @@ router.get(
                     new Date(hoje.getTime() - 6 * 24 * 60 * 60 * 1000)
                 );
 
-        const report =
-            historyStore.buildReport(
-                req.params.imei,
-                from,
-                to
-            );
+        let report;
+
+        try {
+            // Relatório básico + médias, horários, alertas, paradas e
+            // comparação (ver data/reportBuilder.js).
+            report =
+                await reportBuilder.buildFullReport(
+                    req.params.imei,
+                    from,
+                    to
+                );
+        } catch (error) {
+            return next(error);
+        }
 
         if (report.error) {
             return res

@@ -1,0 +1,437 @@
+/* web/src/estilos/servidor.css
+ *
+ * Tela Servidor do painel (#/servidor, só admin: monitor +
+ * administração). Cores e componentes base em tema.css; moldura em
+ * app.css.
+ */
+
+.tom-info {
+    color: #2980B9;
+    background: #E6F1FA;
+}
+
+[data-tema="dark"] .tom-info,
+[data-tema="cyberpunk"] .tom-info {
+    background: #1B2D3D;
+}
+
+.sub {
+    margin: 2px 0 14px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------
+   ABAS INTERNAS
+   ------------------------------------------------------------------ */
+
+.adm-abas {
+    display: flex;
+    gap: 4px;
+    margin: 0 0 16px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+}
+
+.adm-abas button {
+    padding: 9px 12px;
+    border: none;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.adm-abas button:hover {
+    color: var(--text);
+}
+
+.adm-abas button.ativa {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+}
+
+/* ------------------------------------------------------------------
+   CONTEÚDO
+   ------------------------------------------------------------------ */
+
+.adm-aba {
+    display: none;
+}
+
+.adm-aba.ativa {
+    display: block;
+}
+
+.adm-grade.ativa {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.adm-cartao {
+    min-width: 0;
+    padding: 18px;
+}
+
+.adm-cartao.largo {
+    grid-column: 1 / -1;
+}
+
+.adm-cartao h2 {
+    font-size: 17px;
+}
+
+.adm-subtitulo {
+    margin-top: 22px;
+}
+
+.adm-cabeca {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.adm-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.adm-controles input[type="date"],
+.adm-controles select {
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--input);
+    color: var(--text);
+    font: inherit;
+}
+
+.adm-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.adm-desc {
+    margin: 0 0 12px;
+    font-size: 14px;
+}
+
+.adm-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.adm-mais {
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+.adm-retorno {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.adm-retorno.tom-ok { color: var(--ok); background: none; }
+.adm-retorno.tom-danger { color: var(--danger); background: none; }
+.adm-retorno.tom-neutral { color: var(--text-muted); background: none; }
+
+/* Valores do aparelho */
+
+dl.kv {
+    display: grid;
+    grid-template-columns: minmax(120px, 42%) 1fr;
+    gap: 8px 14px;
+    margin: 0;
+    font-size: 14px;
+}
+
+dl.kv dt {
+    color: var(--text-muted);
+}
+
+dl.kv dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+dl.kv dd small {
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.avisos-config {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.aviso-config {
+    padding: 10px 12px;
+    border-left: 4px solid var(--warn);
+    border-radius: 10px;
+    background: var(--surface-alt);
+    font-size: 14px;
+}
+
+.aviso-config strong {
+    display: block;
+}
+
+.vazio-linha {
+    padding: 14px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    background: var(--surface-alt);
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+/* Tabelas */
+
+.tabela {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.tabela table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.tabela th,
+.tabela td {
+    padding: 9px 12px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border);
+}
+
+.tabela th {
+    background: var(--surface-alt);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.tabela tr:last-child td {
+    border-bottom: 0;
+}
+
+.tabela td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.tabela tr.clicavel {
+    cursor: pointer;
+}
+
+.tabela tr.clicavel:hover td {
+    background: var(--surface-alt);
+}
+
+.tabela tr.selecionada td {
+    background: var(--primary-light);
+}
+
+.tabela a {
+    color: var(--primary);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.botao.pequeno {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+}
+
+/* Log bruto */
+
+.raw-log {
+    max-height: 520px;
+    overflow: auto;
+    padding: 6px 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-alt);
+}
+
+.raw-linha {
+    display: grid;
+    grid-template-columns: 74px 34px 1fr;
+    gap: 10px;
+    padding: 4px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+}
+
+.raw-linha + .raw-linha {
+    border-top: 1px solid var(--border);
+}
+
+.raw-linha .dir-RX { color: #2980B9; font-weight: 700; }
+.raw-linha .dir-TX { color: var(--primary); font-weight: 700; }
+.raw-linha .nota { display: block; color: var(--text-muted); }
+
+/* Eventos e terminal */
+
+.eventos {
+    max-height: calc(100vh - 330px);
+    min-height: 300px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-alt);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+}
+
+.eventos .vazio-linha,
+.terminal .vazio-linha {
+    margin: 10px;
+}
+
+.evento {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.evento .hora {
+    color: var(--text-muted);
+}
+
+.evento .selo {
+    margin: 0 8px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* O terminal fica escuro em qualquer tema, como um console. */
+.terminal {
+    height: calc(100vh - 330px);
+    min-height: 350px;
+    padding: 14px 18px;
+    overflow: auto;
+    border-radius: 10px;
+    background: #090B0F;
+    color: #D8DDE5;
+    font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.terminal .hora { color: #6F7785; margin-right: 8px; }
+.terminal .pacote { color: #7BD13A; }
+.terminal .erro { color: #EF5B5B; }
+.terminal .separador { color: #4D5562; }
+
+@media (max-width: 600px) {
+    dl.kv {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+
+    dl.kv dd {
+        margin-bottom: 8px;
+    }
+
+    .raw-linha {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+}
+
+/* ------------------------------------------------------------------
+   ABA CONFIGURAÇÃO (telas/ServidorConfig.tsx)
+   ------------------------------------------------------------------ */
+
+.cfg-form {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+.cfg-form .adm-acoes {
+    justify-content: flex-end;
+}
+
+.cfg-form .campo {
+    margin-bottom: 10px;
+}
+
+.cfg-chave {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cfg-chave input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--input);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.cfg-chave input:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: -1px;
+}
+
+.cfg-portas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.cfg-modal-texto {
+    margin-bottom: 14px;
+    font-size: 13px;
+}
+
+@media (max-width: 899px) {
+    .cfg-portas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

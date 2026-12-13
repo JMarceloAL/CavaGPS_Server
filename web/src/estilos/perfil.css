@@ -1,0 +1,119 @@
+/* web/src/estilos/perfil.css
+ *
+ * Tela Perfil (web/src/telas/Perfil.tsx): foto e nome | senha. Cores só
+ * das variáveis de tema.css.
+ */
+
+.perfil-grade {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+    max-width: 1100px;
+}
+
+.perfil-bloco {
+    padding: 18px 20px;
+}
+
+.perfil-bloco > h2 {
+    font-size: 15px;
+}
+
+.perfil-bloco > h2 + p {
+    margin: 4px 0 14px;
+}
+
+.perfil-foto {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin: 14px 0 18px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.perfil-foto .usuario-avatar {
+    box-shadow: 0 0 0 4px var(--primary-light);
+}
+
+.perfil-foto-acoes {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.perfil-foto-acoes b {
+    font-size: 16px;
+}
+
+.perfil-foto-acoes small {
+    font-size: 12px;
+}
+
+.perfil-foto-botoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 4px;
+}
+
+.perfil-bloco .campo {
+    margin-bottom: 12px;
+}
+
+.perfil-bloco .campo input:disabled {
+    color: var(--text-muted);
+    cursor: default;
+}
+
+.perfil-duas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.perfil-bloco .aviso {
+    margin: 0 0 4px;
+}
+
+.perfil-acoes {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+
+.perfil-sessao {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+.perfil-sessao .detalhes-linha {
+    flex: 1;
+    gap: 16px;
+    border-bottom: none;
+}
+
+@media (max-width: 1100px) {
+    .perfil-grade {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 899px) {
+    .perfil-foto {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .perfil-duas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

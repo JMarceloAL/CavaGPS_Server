@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const WebSocket = require("ws");
 
 const sessionStore = require("../auth/sessionStore");
+const userTrackerStore = require("../data/userTrackerStore");
 
 const {
     ehAcessoInternoPermitido,
@@ -138,6 +139,9 @@ function createWsServer(httpServer) {
 
             let autenticado = false;
 
+            // Sessão do painel web (null = aplicativo pela API key).
+            let sessaoWs = null;
+
             if (tokenEnviado) {
                 // O token de sessão é do monitor, e o monitor agora só
                 // vive na rede interna. Mesmo que um token vaze, ele
@@ -163,6 +167,7 @@ function createWsServer(httpServer) {
                     return;
                 }
 
+                sessaoWs = sessao;
                 autenticado = true;
             }
 
@@ -197,6 +202,9 @@ function createWsServer(httpServer) {
                 (ws) => {
                     ws.requestUrl =
                         requestUrl;
+
+                    ws.sessao =
+                        sessaoWs;
 
                     wss.emit(
                         "connection",
@@ -281,6 +289,33 @@ function createWsServer(httpServer) {
     // ENVIA PARA CLIENTES INTERESSADOS
     // =========================================================
 
+    // Sessão do painel web com perfil "usuario": só recebe os
+    // rastreadores da própria lista e não vê o terminal do servidor
+    // (que mostra todos). Aplicativo e admin recebem tudo.
+    function ehRestrito(client) {
+        return Boolean(
+            client.sessao &&
+            client.sessao.perfil !== "admin"
+        );
+    }
+
+    // Sessão do painel derrubada (conta bloqueada, excluída ou com o
+    // perfil trocado na tela Usuários, senha trocada, logout): a conexão
+    // fecha em vez de continuar recebendo.
+    function sessaoEncerrada(client) {
+        if (!client.sessao || sessionStore.ativa(client.sessao)) {
+            return false;
+        }
+
+        try {
+            client.close(4001, "Sessão encerrada");
+        } catch {
+            /* já fechando */
+        }
+
+        return true;
+    }
+
     function enviarParaInteressados(
         imei,
         mensagem
@@ -299,11 +334,28 @@ function createWsServer(httpServer) {
                     return;
                 }
 
+                if (sessaoEncerrada(client)) {
+                    return;
+                }
+
                 if (
                     imei &&
                     client.imeiFiltro &&
                     client.imeiFiltro !==
                     imei
+                ) {
+                    return;
+                }
+
+                if (
+                    ehRestrito(client) &&
+                    (
+                        !imei ||
+                        !userTrackerStore.temImei(
+                            client.sessao.usuario,
+                            imei
+                        )
+                    )
                 ) {
                     return;
                 }
@@ -608,6 +660,31 @@ function createWsServer(httpServer) {
     }
 
     // =========================================================
+    // COMANDO
+    // =========================================================
+    //
+    // Cada mudança de status de um comando (PENDENTE, ENVIADO,
+    // RESPONDIDO, SEM_RESPOSTA, EXPIRADO, CANCELADO), com a resposta
+    // do rastreador quando houver.
+
+    function broadcastCommand(
+        imei,
+        comando
+    ) {
+        enviarParaInteressados(
+            imei,
+            {
+                tipo:
+                    "COMMAND",
+
+                imei,
+
+                comando
+            }
+        );
+    }
+
+    // =========================================================
     // TERMINAL
     // =========================================================
 
@@ -633,7 +710,9 @@ function createWsServer(httpServer) {
             (client) => {
                 if (
                     client.readyState !==
-                    WebSocket.OPEN
+                    WebSocket.OPEN ||
+                    sessaoEncerrada(client) ||
+                    ehRestrito(client)
                 ) {
                     return;
                 }
@@ -669,6 +748,7 @@ function createWsServer(httpServer) {
         broadcastStoppedLocation,
         broadcastMovement,
         broadcastEvent,
+        broadcastCommand,
 
         broadcastTerminal
     };

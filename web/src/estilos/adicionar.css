@@ -1,0 +1,105 @@
+/* web/src/estilos/adicionar.css
+ *
+ * Página /adicionar (celular que leu o QR). Uma coluna, pensada para
+ * tela de celular; as cores e componentes vêm de tema.css.
+ */
+
+.pagina {
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.topo {
+    margin-bottom: 18px;
+    text-align: center;
+}
+
+.topo h1 {
+    font-size: 26px;
+}
+
+.topo p {
+    margin: 4px 0 0;
+}
+
+.bloco {
+    padding: 22px 18px;
+}
+
+.bloco h2 {
+    font-size: 19px;
+    margin-bottom: 6px;
+}
+
+.bloco form {
+    margin-top: 18px;
+}
+
+/* No celular, os tamanhos do app (dedo, não mouse). */
+.pagina .botao {
+    height: 50px;
+    font-size: 15px;
+}
+
+.pagina .campo input {
+    height: 50px;
+    font-size: 16px;
+}
+
+.centro {
+    text-align: center;
+}
+
+.centro .girando {
+    margin: 10px auto 14px;
+}
+
+.pequeno {
+    font-size: 13px;
+}
+
+#erro {
+    margin: 0 0 14px;
+}
+
+.dica {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+.dica summary {
+    color: var(--primary);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.dica .botao {
+    margin-top: 4px;
+    text-decoration: none;
+}
+
+.sucesso {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin: 4px auto 14px;
+    border-radius: 50%;
+    background: var(--primary-light);
+    color: var(--primary);
+}
+
+.sucesso .icone {
+    width: 34px;
+    height: 34px;
+    stroke-width: 3;
+}
+
+#prontoAviso {
+    text-align: left;
+}

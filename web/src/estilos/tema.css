@@ -1,0 +1,396 @@
+/* web/src/estilos/tema.css
+ *
+ * Identidade visual do CAVA-Tracker-j16 para as páginas web: as cores
+ * vêm de src/theme/colors.ts do app (APP_THEMES). O tema ativo é o
+ * atributo data-tema do <html>; sem atributo vale o "light" (Padrão).
+ *
+ * Cores do app; tamanhos de painel web (mais densos que no celular):
+ * botões e campos de 40px, cantos de 8px, cards com 10px e borda fina.
+ * A página do celular (adicionar.css) volta para os 50px do app.
+ */
+
+:root,
+[data-tema="light"] {
+    --primary: #56AC00;
+    --primary-dark: #3F8200;
+    --primary-light: #EAF7D8;
+    --background: #F4F8F0;
+    --background-alt: #EEF5E6;
+    --surface: #FFFFFF;
+    --surface-alt: #F6FAF3;
+    --text: #1D2A1A;
+    --text-muted: #5F6F5C;
+    --border: #DDE9D2;
+    --input: #F8FBF6;
+    --button-text: #FFFFFF;
+    --header: #FFFFFF;
+
+    /* Tons dos selos de status (STATUS_TONE_COLORS do app). */
+    --ok: #2E8B57;
+    --ok-bg: #E8F5EE;
+    --warn: #C77700;
+    --warn-bg: #FFF4E0;
+    --danger: #C0392B;
+    --danger-bg: #FDECEA;
+    --neutral: #6B7280;
+    --neutral-bg: #F1F3F5;
+
+    --delete: #D95C5C;
+    --delete-bg: #FBEAEA;
+    --edit-bg: #EDF5E4;
+
+    --sombra: 0 1px 2px rgba(29, 42, 26, 0.05), 0 1px 3px rgba(29, 42, 26, 0.06);
+    --sombra-alta: 0 10px 30px rgba(29, 42, 26, 0.16);
+    --overlay: rgba(0, 0, 0, 0.35);
+
+    color-scheme: light;
+}
+
+[data-tema="dark"] {
+    --primary: #56AC00;
+    --primary-dark: #3F8200;
+    --primary-light: #1E3A2C;
+    --background: #121821;
+    --background-alt: #1A2430;
+    --surface: #1D2733;
+    --surface-alt: #243041;
+    --text: #F3F4F6;
+    --text-muted: #AFB9C7;
+    --border: #2D3A49;
+    --input: #1A2430;
+    --button-text: #FFFFFF;
+    --header: #1A2330;
+}
+
+[data-tema="pastel"] {
+    --primary: #F4A7B9;
+    --primary-dark: #D9849A;
+    --primary-light: #FDECF2;
+    --background: #FFF7FB;
+    --background-alt: #FDECF2;
+    --surface: #FFFFFF;
+    --surface-alt: #F9F0FF;
+    --text: #2F2336;
+    --text-muted: #7A647B;
+    --border: #F5D7E2;
+    --input: #FFF9FB;
+    --button-text: #FFFFFF;
+    --header: #FFFFFF;
+    --edit-bg: #FDECF2;
+}
+
+[data-tema="cyberpunk"] {
+    --primary: #FF2FB5;
+    --primary-dark: #C81E8C;
+    --primary-light: #2A1630;
+    --background: #090B13;
+    --background-alt: #111827;
+    --surface: #131A2A;
+    --surface-alt: #1B243B;
+    --text: #F3F8FF;
+    --text-muted: #A7B9FF;
+    --border: #2C3D6F;
+    --input: #0F1625;
+    --button-text: #FFFFFF;
+    --header: #0D121D;
+}
+
+[data-tema="retrowave"] {
+    --primary: #F29B4D;
+    --primary-dark: #D97E2F;
+    --primary-light: #FDE7D3;
+    --background: #FFF7EF;
+    --background-alt: #FDE7D3;
+    --surface: #FFFDF9;
+    --surface-alt: #FBE5CF;
+    --text: #4A2C1A;
+    --text-muted: #8A5B3B;
+    --border: #F2CFAE;
+    --input: #FFF3E5;
+    --button-text: #FFFFFF;
+    --header: #FFF2E5;
+    --edit-bg: #FDE7D3;
+}
+
+/* Temas escuros: fundos dos selos e botões escuros (darkBg do app). */
+[data-tema="dark"],
+[data-tema="cyberpunk"] {
+    --ok-bg: #1E3A2C;
+    --warn-bg: #3D2F14;
+    --danger-bg: #40201D;
+    --neutral-bg: #2A3240;
+    --delete-bg: #3A2226;
+    --edit-bg: #23331F;
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --sombra-alta: 0 10px 30px rgba(0, 0, 0, 0.5);
+    --overlay: rgba(0, 0, 0, 0.55);
+
+    color-scheme: dark;
+}
+
+/* ------------------------------------------------------------------
+   BASE
+   ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: var(--background);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+    margin: 0;
+    color: var(--text);
+    font-weight: 700;
+}
+
+.muted {
+    color: var(--text-muted);
+}
+
+.oculto {
+    display: none !important;
+}
+
+.icone {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.icone.pequeno {
+    width: 14px;
+    height: 14px;
+}
+
+/* ------------------------------------------------------------------
+   BOTÕES E CAMPOS
+   ------------------------------------------------------------------ */
+
+button {
+    font: inherit;
+}
+
+.botao {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--primary);
+    color: var(--button-text);
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: filter 0.15s, background 0.15s;
+}
+
+.botao:hover {
+    filter: brightness(1.05);
+}
+
+.botao:focus-visible,
+.botao-icone:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.botao:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.botao.secundario {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+.botao.secundario:hover {
+    background: var(--surface-alt);
+    filter: none;
+}
+
+.botao.perigo {
+    background: var(--delete);
+}
+
+.botao.compacto {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13px;
+}
+
+.botao.largo {
+    width: 100%;
+}
+
+.botao-icone {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.botao-icone:hover {
+    background: var(--surface-alt);
+}
+
+.campo {
+    display: block;
+    margin-bottom: 14px;
+}
+
+.campo > span {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.campo input,
+.campo select {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--input);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+}
+
+.campo input:focus,
+.campo select:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: -1px;
+}
+
+.campo small {
+    display: block;
+    margin-top: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+/* ------------------------------------------------------------------
+   CARDS, SELOS E AVISOS
+   ------------------------------------------------------------------ */
+
+.cartao {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--sombra);
+}
+
+.selo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.tom-ok {
+    color: var(--ok);
+    background: var(--ok-bg);
+}
+
+.tom-warn {
+    color: var(--warn);
+    background: var(--warn-bg);
+}
+
+.tom-danger {
+    color: var(--danger);
+    background: var(--danger-bg);
+}
+
+.tom-neutral {
+    color: var(--neutral);
+    background: var(--neutral-bg);
+}
+
+.texto-ok { color: var(--ok); }
+.texto-warn { color: var(--warn); }
+.texto-danger { color: var(--danger); }
+.texto-neutral { color: var(--neutral); }
+
+.aviso {
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+.aviso.erro {
+    color: var(--danger);
+    background: var(--danger-bg);
+}
+
+.aviso.ok {
+    color: var(--ok);
+    background: var(--ok-bg);
+}
+
+.aviso.info {
+    color: var(--text-muted);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+}
+
+.girando {
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--border);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: girar 0.8s linear infinite;
+}
+
+@keyframes girar {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.marca .cava {
+    color: var(--primary);
+}

@@ -36,8 +36,9 @@ const realtime = createWsServer(httpServer);
 // em tempo real para os clientes WebSocket conectados.
 createTcpServer(TCP_PORT, realtime);
 
-// 👤 Usuários do monitor (cria admin/admin se ainda não houver nenhum)
-// antes de abrir a porta HTTP, para o login já nascer funcionando.
+// 👤 Usuários do monitor (sem nenhum, a tela de login pede para criar o
+// administrador) antes de abrir a porta HTTP, para o login já nascer
+// funcionando.
 userStore
     .initialize()
     .then(() => {

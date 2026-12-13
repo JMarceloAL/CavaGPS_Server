@@ -23,6 +23,7 @@ const FrameDecoder = require("./frameDecoder");
 const trackerStore = require("../data/trackerStore");
 const rawLog = require("../data/rawLog");
 const positionStore = require("../data/positionStore");
+const dayHistory = require("../data/dayHistory");
 const alertEngine = require("../alerts/alertEngine");
 const commandService = require("./commandService");
 
@@ -80,6 +81,7 @@ function createTcpServer(
 
     rawLog.iniciarLimpeza();
     positionStore.iniciarLimpeza();
+    dayHistory.iniciarLimpeza();
 
     const server = net.createServer((socket) => {
         const conexao = {
