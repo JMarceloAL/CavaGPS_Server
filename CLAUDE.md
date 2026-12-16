@@ -37,6 +37,7 @@ data/reportBuilder.js  relatório completo (/report): médias, destaques, perío
 data/dayHistory.js     histórico por dia da tela Histórico: alertas (data/events) e paradas (data/stops) por dia, limpeza de 1 ano
 data/rawLog.js         log bruto (hex RX/TX) em data/raw/<imei>/<dia>.log
 data/envConfig.js      API_KEY, MAPTILER_KEY e portas no .env (tela Servidor > Configuração); chaves valem na hora, portas após reiniciar
+data/conectarAppStore.js URL da API que vai no QR "Conectar app" (data/conectar-app.json); mesmas regras de URL do app (normalizeApiUrl)
 alerts/alertEngine.js  gera eventos (SPEEDING, OFFLINE, GEOFENCE_*, ALARM, DEVICE_CONFIG, CLOCK_OFFSET...)
 api/apiServer.js       app Express, segurança, páginas estáticas, montagem das rotas
 api/middleware.js      valida header x-api-key
@@ -46,8 +47,9 @@ api/usuariosRoutes.js  /admin/api/usuarios/* (tela Usuários): criar, perfil, pe
 api/webRoutes.js       /web/api/* do painel web (lista do usuário, config, QR) e /web/qr/:token (celular, sem login)
 api/dayRoutes.js       rotas /api/tracker/:imei/history/* (dia, dias do mês, rota com todos os pontos), sem limite de quantidade
 api/commandRoutes.js   rotas /api/*comandos* do app: consulta só com x-api-key; configuração/controle com x-comando-token
-api/adminRoutes.js     rotas /admin/api/* (exigirAdmin): comandos, pacotes, log bruto, configuração do .env (pede a senha do admin)
-auth/                  login do monitor web (sessão, cookie, rate limit, primeiro acesso), perfil do usuário (/auth/perfil: nome de exibição e foto no users.json; o login não muda), commandSessionStore (token de comandos do app) e qrTokenStore (QR "adicionar pelo celular": 10 min, uso único)
+api/adminRoutes.js     rotas /admin/api/* (exigirAdmin): comandos, pacotes, log bruto, configuração do .env e QR "Conectar app" (pedem a senha do admin)
+api/pareamentoRoutes.js POST /api/app/pareamento: o app troca o token do QR "Conectar app" pela API_KEY + rastreadores escolhidos (sem x-api-key; antes de routes.js)
+auth/                  login do monitor web (sessão, cookie, rate limit, primeiro acesso), perfil do usuário (/auth/perfil: nome de exibição e foto no users.json; o login não muda), commandSessionStore (token de comandos do app), qrTokenStore (QR "adicionar pelo celular": 10 min, uso único) e pareamentoStore (QR "Conectar app": 10 min, uso único, só na memória)
 realtime/wsServer.js   WebSocket em /ws (mensagens LOCATION, STATUS, EVENT, COMMAND); perfil "usuario" só recebe a própria lista
 web/                   CÓDIGO-FONTE do painel web em React + TypeScript (Vite). `npm run build` gera public/app.html, public/adicionar.html, public/painel-guarda.js e public/assets/
 public/                login.html (escrito à mão) + o que o build de web/ gera: app.html (painel web = app no navegador), adicionar.html (celular do QR), assets/ (/admin.html e /monitor.html redirecionam para /app.html#/servidor)
@@ -109,6 +111,14 @@ continua sem dependências de frontend). Nunca edite `public/app.html`,
   do usuário no canto de cima -> tela Perfil, fora do menu lateral);
   `src/estado.ts`, `src/api.ts`, `src/sessao.ts`, `src/vigilante.ts`,
   `src/status.ts`; `src/adicionar/` = página do celular; `src/estilos/` = CSS.
+- Servidor > **Conectar app** (`src/telas/ServidorConectarApp.tsx`, só admin):
+  o admin digita a URL da API (IP ou DNS que o CELULAR alcança; fica salva),
+  escolhe rastreadores da própria lista e gera um QR (pede a senha) com
+  `{"app":"cavalleta","v":1,"url","token"}`. A chave da API NÃO vai no QR: o
+  app (Configurações › Servidor › Ler QR do servidor) chama
+  `POST <url>/api/app/pareamento { token }` e recebe `{ url, apiKey,
+  rastreadores: [{ nome, imei (15 dígitos) }] }`. Mudar esse formato quebra o
+  leitor do app. URL mudou: gerar outro QR e ler de novo.
 - Uma tela, depois de aberta, continua montada (só escondida): o mapa não
   é recriado e a tela Servidor (admin) guarda eventos e terminal desde que
   o painel abriu.

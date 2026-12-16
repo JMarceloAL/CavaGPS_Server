@@ -435,3 +435,64 @@ dl.kv dd small {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* ------------------------------------------------------------------
+   ABA CONECTAR APP (telas/ServidorConectarApp.tsx)
+   ------------------------------------------------------------------ */
+
+.cnx-campo {
+    margin-top: 16px;
+}
+
+.cnx-selo {
+    margin-top: -6px;
+}
+
+.cnx-sugestoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.cnx-sugestoes .botao {
+    font-weight: 500;
+}
+
+.cnx-marcar {
+    display: flex;
+    gap: 14px;
+    margin-top: 6px;
+    font-size: 13px;
+}
+
+.cnx-acoes {
+    justify-content: flex-end;
+    margin-top: 16px;
+}
+
+.cnx-vazio,
+.cnx-feito {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 300px;
+    text-align: center;
+}
+
+.cnx-vazio p,
+.cnx-feito p {
+    margin: 0;
+}
+
+.cnx-vazio .icone,
+.cnx-feito .icone {
+    width: 40px;
+    height: 40px;
+}
+
+.cnx-feito .icone {
+    color: var(--ok);
+}

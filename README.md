@@ -1,7 +1,12 @@
 # gps-server (Cavalleta Connect)
 
-Servidor que recebe dados de rastreadores GT06 via TCP e os disponibiliza
-para o app via uma API REST protegida por chave.
+Servidor que recebe dados de rastreadores GT06 (J16) via TCP e os
+disponibiliza para o app via uma API REST protegida por chave, um
+WebSocket de tempo real e um painel web.
+
+> **Funciona junto com o aplicativo Android CAVA Tracker J16:**
+> **https://github.com/JMarceloAL/CAVA-Tracker-j16**
+> (instalação do app, recursos e como conectar o app a este servidor).
 
 ```
 Rastreador GT06
@@ -103,8 +108,8 @@ na rede interna. Entra com o login do servidor. Fase 1:
   numa parada ou alerta, leva o mapa até lá.
 - Temas do app (Padrão, Escuro, Pastel, Cyberpunk, Desert).
 
-Alertas e cercas, Relatórios e Configurações vêm nas próximas fases. As
-funções SMS ficam só no app.
+Também estão no painel: **Alertas e cercas**, **Relatórios** e
+**Configurações**. As funções SMS ficam só no app.
 
 Cada usuário tem a **própria lista** (`data/user-trackers.json`, fora do
 Git). Um usuário de perfil `usuario` só enxerga, em `/api` e no
@@ -130,6 +135,25 @@ npm run build   # confere os tipos e grava o painel em ../public
 
 Depois do build basta copiar `public/` para o servidor: não precisa
 reiniciar.
+
+## Conectar o aplicativo (QR code)
+
+Na tela **Servidor › Conectar app** (só admin), o painel gera um QR code
+que configura o aplicativo sozinho:
+
+1. Digite a **URL da API**: o endereço que o **celular** usa para chegar
+   ao servidor (IP da rede, como `http://192.168.1.17:3000`, ou DNS, como
+   `https://meu.dominio.com`). Ela fica salva em `data/conectar-app.json`.
+2. Marque os rastreadores da sua lista que devem ir para o app.
+3. Clique em **Gerar QR code** (pede a senha do admin).
+4. No app (1.0.11 ou mais nova): **Configurações › API do servidor ›
+   Ler QR do servidor**.
+
+O QR leva `{"app":"cavalleta","v":1,"url","token"}`. A chave da API
+**não** vai no QR: o app troca o token (10 minutos, uso único) em
+`POST /api/app/pareamento` e recebe `{ url, apiKey, rastreadores }`. Essa
+rota fica em `/api` (acessível pela internet) e não pede `x-api-key`.
+Se a URL ou a chave mudarem, gere um QR novo e leia de novo no app.
 
 ## Primeiro acesso
 
@@ -242,6 +266,7 @@ ws.onerror = (err) => console.error("Erro no WebSocket:", err);
 | Método | Rota                    | Descrição                                  | Exige API key |
 |--------|-------------------------|---------------------------------------------|----------------|
 | GET    | `/`                     | Healthcheck                                  | Não            |
+| POST   | `/api/app/pareamento`   | `{ token }` do QR "Conectar app" → `{ url, apiKey, rastreadores }` (uso único) | Não (o token autoriza) |
 | GET    | `/api/trackers`         | Lista todos os rastreadores já vistos        | Sim            |
 | GET    | `/api/tracker/:imei`    | Dados completos (gps + heartbeat) de um IMEI | Sim            |
 | GET    | `/api/location/:imei`   | Só a localização atual (formato enxuto)      | Sim            |
@@ -386,6 +411,7 @@ gps-server/
 │   ├── routes.js           <- rotas REST do app
 │   ├── escopoUsuario.js    <- perfil "usuario" só vê os IMEIs da própria lista
 │   ├── webRoutes.js        <- /web/api (painel web) e /web/qr (celular do QR)
+│   ├── pareamentoRoutes.js <- /api/app/pareamento (app lê o QR "Conectar app")
 │   └── adminRoutes.js      <- API da página de administração
 │
 ├── realtime/

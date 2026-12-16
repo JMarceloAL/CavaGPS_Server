@@ -34,7 +34,7 @@ const API_KEY_MIN = 16;
 const API_KEY_MAX = 128;
 
 /** Pedido que exige a senha; ainda sem ela, o modal pede. */
-interface PedidoDeSenha {
+export interface PedidoDeSenha {
     titulo: string;
     texto: ReactNode;
     acao: (senha: string) => Promise<void>;
@@ -64,7 +64,7 @@ async function copiar(texto: string) {
     avisar("Copiado.", { tom: "ok", duracaoMs: 2000 });
 }
 
-function ModalSenha({ pedido, aoFechar }: { pedido: PedidoDeSenha; aoFechar: () => void }) {
+export function ModalSenha({ pedido, aoFechar }: { pedido: PedidoDeSenha; aoFechar: () => void }) {
     const [senha, setSenha] = useState("");
     const [erro, setErro] = useState<string | null>(null);
     const [enviando, setEnviando] = useState(false);

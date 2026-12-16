@@ -5,6 +5,7 @@ const express = require("express");
 const cors = require("cors");
 
 const routes = require("./routes");
+const pareamentoRoutes = require("./pareamentoRoutes");
 const adminRoutes = require("./adminRoutes");
 const { router: webRoutes, rotasQr } = require("./webRoutes");
 
@@ -222,6 +223,11 @@ function createApiServer() {
     // ---------------------------------------------------------------
     // DADOS
     // ---------------------------------------------------------------
+
+    // O aplicativo que leu o QR "Conectar app" troca o token pela chave
+    // da API (sem x-api-key; ver api/pareamentoRoutes.js). Antes de
+    // routes, que exige a chave em tudo.
+    app.use("/api/app", pareamentoRoutes);
 
     app.use("/api", routes);
 

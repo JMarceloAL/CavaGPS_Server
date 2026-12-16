@@ -11,6 +11,8 @@
 //   Terminal      o console do servidor
 //   Configuração  chave da API, chave do MapTiler e portas (.env;
 //                 ver ServidorConfig.tsx)
+//   Conectar app  QR que configura o aplicativo (URL da API, chave e
+//                 rastreadores; ver ServidorConectarApp.tsx)
 // Dados de /admin/api (exigirAdmin). Mensagens e terminal chegam pelo
 // WebSocket do painel (estado.ts). A tela fica montada desde que o
 // painel abre (App.tsx), então eventos e terminal vão sendo guardados.
@@ -20,6 +22,7 @@ import { pedir } from "../api";
 import { confirmar } from "../componentes/ui";
 import { useEstado, useOuvir } from "../estado";
 import { formatarHaQuanto } from "../status";
+import { ConectarApp } from "./ServidorConectarApp";
 import { ConfigDoServidor } from "./ServidorConfig";
 import type { Comando, DadosServidor, DefinicaoComando, Tom } from "../tipos";
 
@@ -31,7 +34,7 @@ const MAX_LINHAS_TERMINAL = 500;
 // semana): por padrão só os mais recentes.
 const COMANDOS_VISIVEIS = 30;
 
-type Aba = "rastreadores" | "aparelho" | "pacotes" | "log" | "eventos" | "terminal" | "config";
+type Aba = "rastreadores" | "aparelho" | "pacotes" | "log" | "eventos" | "terminal" | "config" | "app";
 
 const ABAS: [Aba, string][] = [
     ["rastreadores", "Rastreadores"],
@@ -41,6 +44,7 @@ const ABAS: [Aba, string][] = [
     ["eventos", "Eventos"],
     ["terminal", "Terminal"],
     ["config", "Configuração"],
+    ["app", "Conectar app"],
 ];
 
 const GRUPOS: Record<DefinicaoComando["grupo"], string> = { consulta: "Consultas", configuracao: "Configuração", controle: "Controle" };
@@ -883,6 +887,11 @@ export function Servidor({ visivel }: { visivel: boolean }) {
             {/* CONFIGURAÇÃO */}
             <section className={`${ativa("config")} adm-grade`}>
                 <ConfigDoServidor visivel={visivel && aba === "config"} />
+            </section>
+
+            {/* CONECTAR APP */}
+            <section className={`${ativa("app")} adm-grade`}>
+                <ConectarApp visivel={visivel && aba === "app"} />
             </section>
         </>
     );

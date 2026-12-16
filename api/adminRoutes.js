@@ -15,10 +15,15 @@
 //   GET    /admin/api/config                         chaves (mascaradas) e portas
 //   PUT    /admin/api/config                         { senha, apiKey?, mapTilerKey?, tcpPort?, httpPort? }
 //   POST   /admin/api/config/revelar                 { senha } -> { apiKey } (para configurar o app)
+//   GET    /admin/api/conectar-app                   URL salva, sugestões e a lista de rastreadores do admin
+//   POST   /admin/api/conectar-app/qr                { senha, url, rastreadores: [ids] } -> QR do app
+//   GET    /admin/api/conectar-app/qr/estado?t=      o app já leu o QR?
 //   /admin/api/usuarios/...                          gestão de usuários e permissões (api/usuariosRoutes.js)
 //
 // A configuração fica no .env (data/envConfig.js). Mudar e revelar pedem
 // a senha do admin de novo, com o mesmo freio de força bruta do login.
+// Gerar o QR "Conectar app" também pede: o app troca o QR pela chave da
+// API (auth/pareamentoStore.js, api/pareamentoRoutes.js).
 
 const express = require("express");
 
@@ -29,7 +34,11 @@ const commandService = require("../tcp/commandService");
 const { listarCatalogo } = require("../tcp/commands");
 const envConfig = require("../data/envConfig");
 const userStore = require("../auth/userStore");
+const userTrackerStore = require("../data/userTrackerStore");
+const conectarAppStore = require("../data/conectarAppStore");
+const pareamentoStore = require("../auth/pareamentoStore");
 const limiter = require("../auth/loginLimiter");
+const { enderecosParaCelular } = require("./webRoutes");
 const { exigirAdmin, semCache, contextoDoPedido } = require("../auth/security");
 
 const router = express.Router();
@@ -222,6 +231,89 @@ router.post("/config/revelar", async (req, res, next) => {
     } catch (error) {
         next(error);
     }
+});
+
+// ------------------------------------------------------------------
+// CONECTAR APP (QR com a URL da API + token)
+// ------------------------------------------------------------------
+//
+// O QR leva { app, v, url, token }. O aplicativo chama
+// POST <url>/api/app/pareamento com o token e recebe a chave da API e
+// os rastreadores escolhidos aqui (da lista do próprio admin).
+
+const QR_APP = "cavalleta";
+const QR_VERSAO = 1;
+
+router.get("/conectar-app", (req, res) => {
+    res.json({
+        url: conectarAppStore.url(),
+        // Endereços em que este painel foi aberto + IPs da rede local;
+        // o admin escolhe um ou digita outro (DNS, VPN...).
+        sugestoes: enderecosParaCelular(req),
+        apiKeyDefinida: Boolean(process.env.API_KEY),
+        rastreadores: userTrackerStore.listar(req.sessao.usuario).map((item) => ({
+            id: item.id,
+            nome: item.nome,
+            imeiExibicao: userTrackerStore.imeiParaExibir(item.imei),
+        })),
+    });
+});
+
+router.post("/conectar-app/qr", async (req, res, next) => {
+    try {
+        const corpo = req.body || {};
+
+        if (!process.env.API_KEY) {
+            return res.status(400).json({ error: "Defina a chave da API (aba Configuração) antes de conectar o aplicativo." });
+        }
+
+        const url = conectarAppStore.normalizarUrl(corpo.url);
+
+        if (!url) {
+            return res.status(400).json({ error: conectarAppStore.ERRO_URL });
+        }
+
+        if (!Array.isArray(corpo.rastreadores) || corpo.rastreadores.some((id) => typeof id !== "string")) {
+            return res.status(400).json({ error: "Lista de rastreadores inválida." });
+        }
+
+        if (!(await senhaConfere(req, res))) return;
+
+        conectarAppStore.salvarUrl(url);
+
+        // Só ids que existem na lista do admin.
+        const daLista = new Set(userTrackerStore.listar(req.sessao.usuario).map((item) => item.id));
+        const rastreadores = [...new Set(corpo.rastreadores)].filter((id) => daLista.has(id));
+
+        const { token, expiraEm } = pareamentoStore.criar(req.sessao.usuario, { url, rastreadores });
+
+        console.log(`[admin] QR "Conectar app" gerado por ${req.sessao.usuario} (${rastreadores.length} rastreador(es))`);
+
+        res.status(201).json({
+            qr: JSON.stringify({ app: QR_APP, v: QR_VERSAO, url, token }),
+            token,
+            url,
+            expiraEm,
+            rastreadores: rastreadores.length,
+        });
+    } catch (error) {
+        next(error);
+    }
+});
+
+router.get("/conectar-app/qr/estado", (req, res) => {
+    const registro = pareamentoStore.consultar(req.query.t);
+
+    // Só quem gerou o QR acompanha o resultado dele.
+    if (!registro || registro.usuario !== String(req.sessao.usuario).toLowerCase()) {
+        return res.json({ valido: false, usadoEm: null });
+    }
+
+    res.json({
+        valido: true,
+        expiraEm: new Date(registro.expiraEm).toISOString(),
+        usadoEm: registro.usadoEm ? new Date(registro.usadoEm).toISOString() : null,
+    });
 });
 
 module.exports = router;
